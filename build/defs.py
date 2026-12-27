@@ -5,6 +5,7 @@ from cache import BuildCache
 from compile_commands import CompileCommands
 from buildlogger import BuildLogger
 
+
 class Architecture(Enum):
     x86 = ("x86", "x86")
 
@@ -79,6 +80,28 @@ class Target():
     @property
     def path_name(self) -> str:
         return f"{self.architecture.path_name}-{self.baseline.path_name}"
+
+
+class Firmware(Enum):
+    BIOS = ("BIOS", "bios")
+
+    @property
+    def name(self) -> str:
+        return self.value[0]
+
+    @property
+    def path_name(self) -> str:
+        return self.value[1]
+
+    @classmethod
+    def from_string(cls, s: str) -> "Firmware":
+        for member in cls:
+            if member.value[0].lower() == s.lower():
+                return member
+        raise ValueError(f"Invalid Architecture: {s}")
+
+    def __str__(self) -> str:
+        return self.name
 
 
 class STDC(Enum):

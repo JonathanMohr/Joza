@@ -1,4 +1,4 @@
-from defs import Architecture, Baseline, Target, STDC, STDCPP, Optimization, BuildMode, BuildContext
+from defs import Architecture, Baseline, Target, Firmware, STDC, STDCPP, Optimization, BuildMode, BuildContext
 
 from toolchain.toolchain import Toolchain
 from toolchain.get import Get_Toolchain
@@ -52,10 +52,22 @@ class Loader():
 
 
 def build_loader(logger: buildlogger.BuildLogger, build_context: BuildContext, build_mode: BuildMode, toolchain: Toolchain, loader_dir: Path, kernel_boot_dir: Path, build_dir: Path) -> Loader:
-    loader_core = loader_dir / "core"
+    target = build_mode.target
+    firmware = Firmware.BIOS # TODO
+
     loader_interface = loader_dir / "interface"
 
-    
+    loader_arch = loader_dir / "arch" / target.architecture.path_name
+    loader_firmware = loader_dir / "firmware" / firmware.path_name
+    loader_firmware_arch = loader_firmware / target.architecture.path_name
+
+    loader_core = loader_dir / "core"
+    loader_arch_include = loader_arch / "include"
+    loader_arch_src = loader_arch / "src"
+    loader_firmware_include = loader_firmware / "include"
+    loader_firmware_src = loader_firmware / "src"
+    loader_firmware_arch_include = loader_firmware_arch / "include"
+    loader_firmware_arch_src = loader_firmware_arch / "src"
 
     return Loader()
 
