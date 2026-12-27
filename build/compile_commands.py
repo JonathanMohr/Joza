@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from pathlib import Path
 from enum import Enum
+from typing import Any
 import json
 
 class Language(Enum):
@@ -12,7 +13,7 @@ class Language(Enum):
 class CompileCommands:
     @dataclass
     class Command:
-        Tool: Path
+        Tool: str
         Lang: Language
         source: Path
         out: Path
@@ -21,7 +22,7 @@ class CompileCommands:
     def __init__(self):
         self.commands: list[CompileCommands.Command] = []
 
-    def add(self, tool: Path, lang: Language, source: Path, out: Path, args: list[str]):
+    def add(self, tool: str, lang: Language, source: Path, out: Path, args: list[str]):
         self.commands.append(
             CompileCommands.Command(
                 Tool=tool,
@@ -39,7 +40,7 @@ class CompileCommands:
         )
     
     def write(self, file: Path):
-        data = []
+        data: list[Any] = []
 
         cwd = Path.cwd()
 

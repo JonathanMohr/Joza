@@ -1,26 +1,27 @@
-from build.toolchain.toolchain import Toolchain, Require_Tool, BuildMode, Architecture
-from build.cache import hash_files
-from build.compile_commands import Language
+import toolchain.toolchain as toolchain
+import cache as cache
+from compile_commands import Language
+from defs import BuildMode, Architecture
 
+from typing import assert_never
 from pathlib import Path
 import subprocess
 
-def Compile_Assembly_Source(self: Toolchain, mode: BuildMode, src: Path, src_rel: Path, out_dir: Path, doCompileCommands: bool) -> Path:
-    if mode.target_arch != Architecture.x86:
-        raise RuntimeError(f"Invalid architecture for NASM: {mode.target_arch.name}")
+def Compile_Assembly_Source(self: toolchain.Toolchain, mode: BuildMode, src: Path, src_rel: Path, out_dir: Path, doCompileCommands: bool) -> Path:
+    NASM = toolchain.Require_Tool("nasm")
 
-    NASM = Require_Tool("nasm")
+    match mode.target.architecture:
+        case Architecture.x86: fstr = "elf32"
+
+        case _:
+            assert_never(mode.target.architecture)
 
     out_file = out_dir / f"{src_rel}.o"
 
     args: list[str] = []
-
-    flags: list[str] = []
     if mode.debuginfo:
-        flags.extend(["-g", "-F", "dwarf"])
+        args.extend(["-g", "-F", "dwarf"])
 
-    args.extend(flags)
-    
     for define in self.defines:
         k, v = define
         if v: args.extend(["-D", f"{k}={v}"])
@@ -30,17 +31,19 @@ def Compile_Assembly_Source(self: Toolchain, mode: BuildMode, src: Path, src_rel
         args.extend(["-I", str(include)])
 
     args.extend([
-        "-f", "elf32",
+        "-f", fstr,
         str(src),
         "-o", str(out_file)
     ])
 
-    content_hash = hash_files([src], args, self.context.logger)
+    content_hash = cache.hash_files([src], args, self.context.logger)
+    rebuild = not self.context.buildCache.is_up_to_date(out_file, content_hash)
 
-    if doCompileCommands: self.context.compileCommands.add("nasm", Language.ASSEMBLY, src, out_file, args)
-    if not self.context.buildCache.is_up_to_date(out_file, content_hash):
-        self.context.logger.build(f"Assembling {src} -> {out_file}")
+    if doCompileCommands:
+        self.context.compileCommands.add("nasm", Language.ASSEMBLY, src, out_file, args)
 
+    self.Log(f"Assembling {src} -> {out_file}", rebuild)
+    if rebuild:
         out_file.parent.mkdir(parents=True, exist_ok=True)
         subprocess.run([NASM, *args], check=True)
 
