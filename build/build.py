@@ -122,8 +122,8 @@ def Create_Disk_Image(logger: logging.Logger, buildCache: cache.BuildCache, root
 
         logger.build(f"Writing stage 2 to partition 1 of {image}")
         subprocess.run([
-            PHX, "raw", "write", f"{image}:1", str(stage2)
-        ])
+            PHX, "device", "write", f"{image}@:1", str(stage2)
+        ], check=True)
 
 
         logger.build(f"Adding partition 2 to partition table at {image}")
@@ -133,13 +133,13 @@ def Create_Disk_Image(logger: logging.Logger, buildCache: cache.BuildCache, root
 
         logger.build(f"Formatting partition 2 of {image} with fat")
         subprocess.run([
-            PHX, "filesystem", "format", f"{image}:2", "fat"
-        ])
+            PHX, "filesystem", "format", f"{image}@:2", "fat"
+        ], check=True)
 
         logger.build(f"Inserting root to filesystem of partition 2 of {image}")
         subprocess.run([
-            PHX, "filesystem", "insert", f"{image}:2", "/", str(root)
-        ])
+            PHX, "filesystem", "insert", f"{image}@:2", "/", str(root)
+        ], check=True)
 
         buildCache.update(image, content_hash)
 
