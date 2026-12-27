@@ -47,6 +47,20 @@ def Build_Sources_To_Objects(logger: logging.Logger, toolchain: Toolchain, mode:
     return objects
 
 
+class Loader():
+    pass
+
+
+def build_loader(logger: buildlogger.BuildLogger, build_context: BuildContext, build_mode: BuildMode, toolchain: Toolchain, loader_dir: Path, kernel_boot_dir: Path, build_dir: Path) -> Loader:
+    loader_core = loader_dir / "core"
+    loader_interface = loader_dir / "interface"
+
+    
+
+    return Loader()
+
+
+
 def run_git(cmd: list[str]) -> str | None:
     try:
         return subprocess.check_output(cmd, stderr=subprocess.DEVNULL).decode().strip()
@@ -210,6 +224,10 @@ def main() -> bool:
     build_root_dir = project_root / ".build"
 
 
+    kernel_dir = project_root / "kernel"
+    kernel_boot_dir = kernel_dir / "boot"
+
+
     build_cache = BuildCache(build_root_dir / "cache.json", logger)
     compile_commands = CompileCommands()
 
@@ -269,6 +287,9 @@ def main() -> bool:
                 "\n"
                 "#endif // GENERATED_VERSION_HEADER_H\n"
             )
+
+        # loader
+        loader = build_loader(logger, build_context, build_mode, toolchain.Copy(), project_root / "loader", kernel_boot_dir, build_dir)
 
     except Exception as e:
         build_cache.save()
