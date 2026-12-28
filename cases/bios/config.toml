@@ -2,15 +2,15 @@
 name = "main"
 interface = "ide"
 medium = "disk"
-bootloader = true
 
 partitioned = true
 size = 0x80000000 # 2G
 scheme = "gpt"
 
-# [disks.bios]
-# mbr = false
-# bpb = false
+[disks.bios]
+bootloader = true
+mbr = false
+bpb = false
 
 [[disks.partitions]]
 size = 0x60000000 # 1.5G
