@@ -81,6 +81,9 @@ class Target():
     def path_name(self) -> str:
         return f"{self.architecture.path_name}-{self.baseline.path_name}"
 
+    def __str__(self) -> str:
+        return f"{self.architecture}-{self.baseline}"
+
 
 class Firmware(Enum):
     BIOS = ("BIOS", "bios")

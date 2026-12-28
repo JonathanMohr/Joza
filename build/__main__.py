@@ -4,18 +4,20 @@ from toolchain.toolchain import Toolchain
 from toolchain.get import Get_Toolchain
 
 from compile_commands import CompileCommands
-from cache import BuildCache
+from cache import BuildCache, hash_files
 import buildlogger as buildlogger
 
 from enum import Enum, auto
 from pathlib import Path
 from logging.handlers import RotatingFileHandler
 from typing import assert_never
+from dataclasses import dataclass
 import sys
 import argparse
 import logging
 import time
 import subprocess
+import shutil
 
 
 def Build_Sources_To_Objects(logger: logging.Logger, toolchain: Toolchain, mode: BuildMode, src_dir: Path, build_dir: Path, doCompileCommands: bool) -> list[Path]:
@@ -47,19 +49,43 @@ def Build_Sources_To_Objects(logger: logging.Logger, toolchain: Toolchain, mode:
     return objects
 
 
+@dataclass()
+class BIOS_Loader():
+    mbr: Path
+    mbr_map: Path
+
+    bpb: Path
+    bpb_map: Path
+
+    partition: Path
+    vbr_map: Path
+
+    el_torito: Path
+    el_torito_map: Path
+
+    core_map: Path
+
+
+@dataclass()
 class Loader():
-    pass
+    bios: BIOS_Loader | None
 
 
 def build_loader(logger: buildlogger.BuildLogger, build_context: BuildContext, build_mode: BuildMode, toolchain: Toolchain, loader_dir: Path, kernel_boot_dir: Path, build_dir: Path) -> Loader:
+    loader = Loader(
+        None
+    )
+
     target = build_mode.target
     firmware = Firmware.BIOS # TODO
-
-    loader_interface = loader_dir / "interface"
 
     loader_arch = loader_dir / "arch" / target.architecture.path_name
     loader_firmware = loader_dir / "firmware" / firmware.path_name
     loader_firmware_arch = loader_firmware / target.architecture.path_name
+    loader_extra = loader_dir / "extra" / firmware.path_name
+
+    _loader_interface = loader_dir / "interface"
+    _loader_firmware_interface = loader_firmware / "interface"
 
     loader_core = loader_dir / "core"
     loader_arch_include = loader_arch / "include"
@@ -68,8 +94,145 @@ def build_loader(logger: buildlogger.BuildLogger, build_context: BuildContext, b
     loader_firmware_src = loader_firmware / "src"
     loader_firmware_arch_include = loader_firmware_arch / "include"
     loader_firmware_arch_src = loader_firmware_arch / "src"
+    loader_extra_core = loader_extra / "core"
+    loader_extra_arch = loader_extra / target.architecture.path_name
 
-    return Loader()
+    loader_linker_script = loader_firmware_arch / "linker.ld"
+
+    core_build = build_dir / "core"
+
+    arch_build = build_dir / "arch"
+
+    firmware_build = build_dir / "firmware"
+    general_firmware_build = firmware_build / "general"
+    arch_firmware_build_dir = firmware_build / "arch"
+
+    extra_build = build_dir / "extra"
+
+    if not loader_arch_include.exists():
+        raise RuntimeError(f"Loader Arch Include ({loader_arch_include}) for {target} does not exist")
+    if not loader_arch_src.exists():
+        raise RuntimeError(f"Loader Arch Source ({loader_arch_src}) for {target} does not exist")
+
+    if not loader_firmware_include.exists():
+        raise RuntimeError(f"Loader Firmware Include ({loader_firmware_include}) for {target} does not exist")
+    if not loader_firmware_src.exists():
+        raise RuntimeError(f"Loader Firmware Source ({loader_firmware_src}) for {target} does not exist")
+
+    if not loader_firmware_arch_include.exists():
+        raise RuntimeError(f"Loader Firmware Arch Include ({loader_firmware_arch_include}) for {target} does not exist")
+    if not loader_firmware_arch_src.exists():
+        raise RuntimeError(f"Loader Firmware Arch Source ({loader_firmware_arch_src}) for {target} does not exist")
+
+    if not loader_linker_script.exists():
+        raise RuntimeError(f"Loader Linker Script ({loader_linker_script}) for {target} does not exist")
+
+
+    loader_toolchain = toolchain.Copy()
+    loader_toolchain.Add_Include_Directory(kernel_boot_dir)
+    loader_toolchain.Add_Include_Directory(loader_arch_include)
+    loader_toolchain.Add_Include_Directory(loader_firmware_include)
+    loader_toolchain.Add_Include_Directory(loader_firmware_arch_include)
+
+
+    core_objects = Build_Sources_To_Objects(logger, loader_toolchain, build_mode, loader_core, core_build, True)
+    arch_objects = Build_Sources_To_Objects(logger, loader_toolchain, build_mode, loader_arch_src, arch_build, True)
+    general_firmware_objects = Build_Sources_To_Objects(logger, loader_toolchain, build_mode, loader_firmware_src, general_firmware_build, True)
+    arch_firmware_objects = Build_Sources_To_Objects(logger, loader_toolchain, build_mode, loader_firmware_arch_src, arch_firmware_build_dir, True)
+
+    loader_executable, loader_map = loader_toolchain.Link_Kernel(build_mode, [*core_objects, *arch_objects, *general_firmware_objects, *arch_firmware_objects], [], loader_linker_script, "loader", build_dir)
+
+    match firmware:
+        case Firmware.BIOS:
+            if not loader_extra_arch.exists():
+                raise RuntimeError(f"Loader Extra Arch ({loader_extra_arch}) for {target} does not exist")
+
+            loader_binary = loader_toolchain.Extract_Binary(build_mode, loader_executable, "loader", build_dir)
+
+            extra_bpb = loader_extra_arch / "bpb"
+            extra_el_torito = loader_extra_arch / "el-torito"
+            extra_mbr = loader_extra_arch / "mbr"
+            extra_vbr = loader_extra_arch / "vbr"
+
+            bpb_objects = Build_Sources_To_Objects(logger, loader_toolchain, build_mode, extra_bpb, extra_build / "bpb", True)
+            bpb_executable, bpb_map = loader_toolchain.Link_Kernel(build_mode, bpb_objects, [], extra_bpb / "linker.ld", "bpb", extra_build / "bpb")
+            bpb_binary = loader_toolchain.Extract_Binary(build_mode, bpb_executable, "bpb", extra_build / "bpb")
+
+            el_torito_objects = Build_Sources_To_Objects(logger, loader_toolchain, build_mode, extra_el_torito, extra_build / "el-torito", True)
+            el_torito_executable, el_torito_map = loader_toolchain.Link_Kernel(build_mode, el_torito_objects, [], extra_el_torito / "linker.ld", "el-torito", extra_build / "el-torito")
+            el_torito_binary = loader_toolchain.Extract_Binary(build_mode, el_torito_executable, "el-torito", extra_build / "el-torito")
+
+            mbr_objects = Build_Sources_To_Objects(logger, loader_toolchain, build_mode, extra_mbr, extra_build / "mbr", True)
+            mbr_executable, mbr_map = loader_toolchain.Link_Kernel(build_mode, mbr_objects, [], extra_mbr / "linker.ld", "mbr", extra_build / "mbr")
+            mbr_binary = loader_toolchain.Extract_Binary(build_mode, mbr_executable, "mbr", extra_build / "mbr")
+
+            vbr_objects = Build_Sources_To_Objects(logger, loader_toolchain, build_mode, extra_vbr, extra_build / "vbr", True)
+            vbr_executable, vbr_map = loader_toolchain.Link_Kernel(build_mode, vbr_objects, [], extra_vbr / "linker.ld", "vbr", extra_build / "vbr")
+            vbr_binary = loader_toolchain.Extract_Binary(build_mode, vbr_executable, "vbr", extra_build / "vbr")
+
+
+            partition = extra_build / "partition.bin"
+            el_torito = extra_build / "el-torito.bin"
+
+            partition_hash = hash_files([vbr_binary, loader_binary], [], logger)
+            el_torito_hash = hash_files([el_torito_binary, loader_binary], [], logger)
+
+            if not build_context.buildCache.is_up_to_date(partition, partition_hash):
+                logger.build(f"Creating loader BIOS partition")
+                with partition.open("wb") as out:
+                    with vbr_binary.open("rb") as f:
+                        shutil.copyfileobj(f, out)
+                    with loader_binary.open("rb") as f:
+                        shutil.copyfileobj(f, out)
+
+                    size = out.tell()
+                    padding = (-size) % 4096
+                    out.write(b"\x00" * padding)
+
+                    size = out.tell()
+                    if size > 480 * 1024:
+                        raise RuntimeError("BIOS Boot-Partition too big (> 480 KiB)")
+
+                build_context.buildCache.update(partition, partition_hash)
+
+            if not build_context.buildCache.is_up_to_date(el_torito, el_torito_hash):
+                logger.build(f"Creating loader El-Torito file")
+                with el_torito.open("wb") as out:
+                    with el_torito_binary.open("rb") as f:
+                        shutil.copyfileobj(f, out)
+                    with loader_binary.open("rb") as f:
+                        shutil.copyfileobj(f, out)
+
+                    size = out.tell()
+                    padding = (-size) % 2048
+                    out.write(b"\x00" * padding)
+
+                    size = out.tell()
+                    if size > 480 * 1024:
+                        raise RuntimeError("BIOS El-Torito file too big (> 480 KiB)")
+
+                build_context.buildCache.update(el_torito, el_torito_hash)
+
+
+            loader.bios = BIOS_Loader(
+                mbr_binary,
+                mbr_map,
+                bpb_binary,
+                bpb_map,
+                partition,
+                vbr_map,
+                el_torito,
+                el_torito_map,
+                loader_map
+            )
+
+
+        case _:
+            _a = loader_extra_core
+            assert_never(firmware)
+
+
+    return loader
 
 
 
@@ -288,20 +451,25 @@ def main() -> bool:
         version_include = build_dir / "version-include"
         version_header = version_include / "version.h"
 
-        version_include.mkdir(parents=True, exist_ok=True)
-        with version_header.open("w") as f:
-            c_version = version.replace("\\", "\\\\").replace("\"", "\\\"")
-            f.write(
-                "#ifndef GENERATED_VERSION_HEADER_H\n"
-                "#define GENERATED_VERSION_HEADER_H\n"
-                "\n"
-                f"#define VERSION \"{c_version}\"\n"
-                "\n"
-                "#endif // GENERATED_VERSION_HEADER_H\n"
-            )
+        if not build_cache.is_up_to_date(version_header, version):
+            logger.build("Creating version header")
+
+            version_include.mkdir(parents=True, exist_ok=True)
+            with version_header.open("w") as f:
+                c_version = version.replace("\\", "\\\\").replace("\"", "\\\"")
+                f.write(
+                    "#ifndef GENERATED_VERSION_HEADER_H\n"
+                    "#define GENERATED_VERSION_HEADER_H\n"
+                    "\n"
+                    f"#define VERSION \"{c_version}\"\n"
+                    "\n"
+                    "#endif // GENERATED_VERSION_HEADER_H\n"
+                )
+
+            build_cache.update(version_header, version)
 
         # loader
-        loader = build_loader(logger, build_context, build_mode, toolchain.Copy(), project_root / "loader", kernel_boot_dir, build_dir)
+        loader = build_loader(logger, build_context, build_mode, toolchain.Copy(), project_root / "loader", kernel_boot_dir, build_dir / "loader")
 
     except Exception as e:
         build_cache.save()
