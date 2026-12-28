@@ -1,0 +1,340 @@
+[bits 16]
+[cpu 8086]
+
+partition_entry_buffer equ 0x0500
+drive_parameters_buffer equ 0x0580
+
+section .entry align=1
+    global start
+
+initial_stack_start equ 0x7C02 ; start + 2
+
+boot_drive equ 0x7C00 ; initial_stack_start - 2
+
+sector_size equ 0x7C02 ; start + 2
+
+start:
+    cli
+    jmp 0x0000:after
+
+after:
+    xor cx, cx
+    mov ss, cx
+    mov sp, initial_stack_start
+    push dx
+    push es
+    push di
+
+    xchg ax, bx
+    mov es, cx
+    mov cl, 16
+    mov ax, ds
+    mul cx
+    mov di, partition_entry_buffer
+    add ax, si
+    adc dx, 0
+    xchg ax, bx
+
+    mov cl, 86
+    jnz short .copy
+    cmp bx, di
+    jae short .copy
+
+    ; TODO: Maybe don't just copy blindly
+    add si, 85
+    add di, 85
+    std
+.copy:
+    rep movsb
+    cld
+
+    mov ds, cx
+
+    sti
+
+    pushf
+    mov bh, 0x70
+    push bx
+    popf
+    pushf
+    pop bx
+    popf
+    cmp bh, 0x70
+    je short .is_i386
+
+    call print_error
+    db "No 386", 0
+
+.is_i386:
+    [cpu 386]
+
+    mov si, partition_entry_buffer + 8
+    xor edx, edx
+    xor ecx, ecx
+    mov ebx, [si + 4]
+
+    cmp eax, 0x54504721 ; "!GPT"
+    jne .push
+
+    mov si, partition_entry_buffer + 0x34
+
+    mov edx, [si + 4]
+    mov ebx, [si + 8]
+    mov ecx, [si + 12]
+    sub ebx, [si]
+    sbb ecx, edx
+    inc ebx
+    jnz short .push
+    inc ecx
+
+.push:
+    push ecx
+    push ebx
+    push edx
+    push dword [si]
+
+check_disk:
+    int 0x12
+    push ax
+
+    mov dl, [boot_drive]
+
+    ; check lba
+    mov ah, 0x41
+    mov bx, 0x55AA
+    push dx
+    int 0x13
+    pop dx
+    jc short .legacy
+    cmp bx, 0xAA55
+    jne short .legacy
+    shr cl, 1
+    jnc short .legacy
+
+.use_lba:
+    mov si, drive_parameters_buffer
+    mov word [si], 0x1A
+    mov ah, 0x48
+    ; dl is still set
+    push si
+    int 0x13
+    pop si
+    jc short .disk_error_alias
+    cmp word [si], 0x1A
+    jb short .disk_error_alias
+
+    mov byte [read_dispatch + 1], 0
+
+    mov bx, [si + 0x18]
+
+    jmp short .store
+
+.disk_error_alias:
+    jmp near disk_error
+
+.legacy:
+    mov ah, 15h
+    ; dl is still set
+    push dx
+    int 13h
+    pop dx
+
+    jc short .disk_error_alias
+
+    mov bx, 512
+
+    cmp ah, 3
+    jae .store
+
+    mov ah, 08h
+    xor di, di
+    mov es, di
+    int 13h
+    jc short .disk_error_alias
+
+    mov ax, es
+    or ax, di
+    jz short .disk_error_alias
+
+    mov cl, [es:di + 3]
+    mov bx, 128
+    shl bx, cl
+
+.store:
+    xchg ax, bx
+    mov [sector_size], ax
+    test al, 0x0F
+    jnz short .disk_error_alias
+    shr ax, 4
+    jz short .disk_error_alias
+    xchg ax, bp
+
+    ; Reading partition to 0x7E00 (new stuff at 0x8000)
+    pop cx
+    shl cx, 6
+    sub cx, bp
+
+    mov ax, 0x07E0
+    xor di, di
+    mov si, sp
+
+    cmp dword [si + 12], 0
+    jne short too_big_error
+
+.load:
+    mov es, ax
+    call read_sector
+
+    add dword [si], 1
+    adc dword [si + 4], 0
+
+    dec dword [si + 8]
+    jnz short .next
+    mov ax, 0x8000
+    jmp ax
+
+.next:
+    add ax, bp
+    cmp ax, cx
+    jbe short .load
+    ; jmp short too_big_error
+
+too_big_error:
+    call print_error
+    db "OOM", 0
+
+
+section .text align=1
+
+
+;
+; ds needs to be 0x0000
+; si - Points to 64-bit LBA
+; es:di - Address to read into
+; does not destroy cs, ds, ss, es and the GPRs
+;
+
+%define RETRIES 5
+read_sector:
+    push ds
+    pusha
+    push dword [si + 4]
+    push dword [si]
+    push es
+    push di
+    mov dl, [boot_drive]
+read_dispatch:
+    jmp short read_chs
+
+read_lba:
+    push cs
+    push byte 0x10
+
+    mov ah, 0x42
+    jmp short read_int13_retry
+
+lba_too_high_error:
+    call print_error
+    db "CHS err", 0
+
+read_chs:
+    xor di, di
+    mov es, di
+    mov ah, 0x08
+    int 0x13
+    pop bx
+    pop es
+    jc short disk_error
+
+    pop si
+    pop di
+    pop ax
+    pop bp
+    or ax, bp
+    jnz short lba_too_high_error
+
+    and cx, 0x3F
+    jz short disk_error
+    mov al, dh
+    inc ax
+    cwd
+    xchg ax, di
+    div cx
+    xchg ax, si
+    div cx
+    xchg dx, si
+    cmp dx, di
+    jae short lba_too_high_error
+    div di
+    cmp ax, 1023
+    ja short lba_too_high_error
+
+    mov dh, dl
+    xchg al, ah
+    ror al, 2
+    inc si
+    or ax, si
+    xchg ax, cx
+    mov dl, [boot_drive]
+    mov ax, 0x0201
+    pusha
+    ; jmp short read_int13_retry
+
+read_int13_retry:
+    mov si, sp
+    push ss
+    pop ds
+    mov di, RETRIES
+.again:
+    mov byte [si + 2], 1
+    pusha
+    int 0x13
+    popa
+    jnc short read_ok
+
+    pusha
+    xor ah, ah
+    int 0x13
+    popa
+    dec di
+    jnz short .again
+    ; jmp short disk_error
+
+disk_error:
+    call print_error
+    db "IO err", 0
+
+read_ok:
+    popa
+    popa
+    pop ds
+    ret
+
+
+[cpu 8086]
+
+press_enter_to_restart_msg db 0x0D, 0x0A, "Press any key to reboot", 0
+print_error:
+    pop si
+    call print_raw
+    mov si, press_enter_to_restart_msg
+    call print_raw
+
+    xor ah, ah
+    int 16h
+
+    ; TODO: mov al, 0xFE
+    ; TODO: out 0x64, al
+    jmp 0xFFFF:0x0000
+
+
+print_char:
+    int 10h
+print_raw:
+    cld
+    mov ah, 0eh
+    mov bx, 0x07
+    lodsb
+    test al, al
+    jnz short print_char
+    ret

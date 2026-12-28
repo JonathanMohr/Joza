@@ -53,7 +53,7 @@ def Parse_Dependency_File(dep_file: Path) -> list[str]:
 
 def Get_Target(mode: BuildMode):
     match mode.target.architecture:
-        case Architecture.x86: return "i386-unknown-none-elf"
+        case Architecture.x86: return "i386-unknown-linux-gnu"
         case _:
             assert_never(mode.target.architecture)
 
