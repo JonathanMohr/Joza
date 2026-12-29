@@ -1,10 +1,11 @@
 [[disks]]
 name = "main"
+size = 0x80000000 # 2G
+
 interface = "ide"
 medium = "disk"
 
-partitioned = true
-size = 0x80000000 # 2G
+# filesystem = "fat"
 scheme = "gpt"
 
 [disks.bios]

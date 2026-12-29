@@ -139,9 +139,8 @@ after:
     dec dword [si + 8] ; using that sector_count is at 0x7DB0 and start_lba at 0x7DA8
     jnz short .next
 
-    xor ax, ax
-    push 0x8000
-    ret
+    mov ax, 0x8000
+    jmp ax
 
 .next:
     add ax, bp

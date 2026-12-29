@@ -1,9 +1,10 @@
-from enum import Enum
-from dataclasses import dataclass
-
 from cache import BuildCache
 from compile_commands import CompileCommands
 from buildlogger import BuildLogger
+
+from enum import Enum
+from dataclasses import dataclass
+from pathlib import Path
 
 
 class Architecture(Enum):
@@ -22,7 +23,7 @@ class Architecture(Enum):
         for member in cls:
             if member.value[0].lower() == s.lower():
                 return member
-        raise ValueError(f"Invalid Architecture: {s}")
+        raise ValueError(f"Invalid Architecture: {s!r}")
 
     def __str__(self) -> str:
         return self.name
@@ -55,7 +56,7 @@ class Baseline(Enum):
         for member in cls:
             if member.value[0].lower() == s.lower():
                 return member
-        raise ValueError(f"Invalid Architecture: {s}")
+        raise ValueError(f"Invalid Architecture: {s!r}")
 
     @classmethod
     def lowest_for(cls, architecture: Architecture) -> "Baseline":
@@ -101,10 +102,86 @@ class Firmware(Enum):
         for member in cls:
             if member.value[0].lower() == s.lower():
                 return member
-        raise ValueError(f"Invalid Architecture: {s}")
+        raise ValueError(f"Invalid Architecture: {s!r}")
 
     def __str__(self) -> str:
         return self.name
+
+
+
+class ImageInterface(Enum):
+    IDE = ("IDE",)
+    FLOPPY = ("Floppy",)
+    AHCI = ("AHCI",)
+    SCSI = ("SCSI",)
+    USB = ("USB",)
+    NVME = ("NVME",)
+    SD = ("SD",)
+    FLASH = ("Flash",)
+    VIRTIO_PCI = ("virtio-pci",)
+    VIRTIO_MMIO = ("virtio-mmio",)
+
+    @property
+    def name(self) -> str:
+        return self.value[0]
+
+    @classmethod
+    def from_string(cls, s: str) -> "ImageInterface":
+        for member in cls:
+            if member.value[0].lower() == s.lower():
+                return member
+        raise ValueError(f"Invalid Image Interface: {s!r}")
+
+    def __str__(self) -> str:
+        return self.name
+
+class ImageMedium(Enum):
+    DISK = ("Disk",)
+    CDROM = ("CDROM",)
+
+    @property
+    def name(self) -> str:
+        return self.value[0]
+
+    @classmethod
+    def from_string(cls, s: str) -> "ImageMedium":
+        for member in cls:
+            if member.value[0].lower() == s.lower():
+                return member
+        raise ValueError(f"Invalid Image Medium: {s!r}")
+
+    def __str__(self) -> str:
+        return self.name
+
+@dataclass()
+class Image:
+    path: Path
+    interface: ImageInterface
+    medium: ImageMedium
+
+
+
+@dataclass()
+class BIOS_Loader():
+    mbr: Path
+    mbr_map: Path
+
+    bpb: Path
+    bpb_map: Path
+
+    partition: Path
+    vbr_map: Path
+
+    el_torito: Path
+    el_torito_map: Path
+
+    core_map: Path
+
+
+@dataclass()
+class Loader():
+    bios: BIOS_Loader | None
+
 
 
 class STDC(Enum):

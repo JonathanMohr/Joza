@@ -206,9 +206,8 @@ relocated:
     mov ax, [temp_sector_size]
     mov [target_sector_size], ax
 
-    mov ax, 0x00FF
-    push 0x8000
-    ret
+    mov ax, 0x8000
+    jmp ax
 
 .next:
     add ax, bp
