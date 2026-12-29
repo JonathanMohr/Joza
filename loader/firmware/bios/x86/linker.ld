@@ -9,7 +9,8 @@ SECTIONS
     __start = .;
 
     .entry                      : { __entry_start = .;      *(.entry)           }
-    .realmode                   : { __realmode_start = .;   *(.realmode)        }
+    .realmode                   : { __realmode_start = .;   *(.realmode)
+                                                            *(.realmode.stack)  }
 
     __realmode_end = .;
 

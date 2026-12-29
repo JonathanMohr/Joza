@@ -36,7 +36,7 @@ def Build_Sources_To_Objects(logger: logging.Logger, toolchain: Toolchain, mode:
             elif file.suffix == ".cpp":
                 object = toolchain.Compile_CPP_Source(mode, file, file.relative_to(src_dir), build_dir, doCompileCommands)
             elif file.suffix == ".asm":
-                object = toolchain.Compile_Assembly_Source(mode, file, file.relative_to(src_dir), build_dir, doCompileCommands)
+                object = toolchain.Compile_Assembly_Source(mode, file, file.relative_to(src_dir), build_dir, False) # TODO
             else:
                 logger.warning(f"Invalid source extension of file {file}")
                 continue
@@ -384,7 +384,8 @@ def main() -> bool:
 
 
     if run_mode != RunMode.NONE and case_name is None:
-        raise RuntimeError("Cannot run without a case")
+        logger.error("Cannot run without a case")
+        return False
 
 
     compile_commands_path = project_root / "compile_commands.json"
@@ -498,5 +499,10 @@ def main() -> bool:
 
     return True
 
-if not main():
-    sys.exit(1)
+try:
+    if not main():
+        sys.exit(1)
+except Exception as e:
+    print(f"Exception: {e}")
+except KeyboardInterrupt:
+    print("Keyboard interrupt")
