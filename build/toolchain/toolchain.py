@@ -6,8 +6,8 @@ import shutil
 import copy
 
 class Toolchain:
-    # self, mode, src, src_rel, out_dir, doCompileCommands -> object
-    Compile_Function: TypeAlias = Callable[["Toolchain", BuildMode, Path, Path, Path, bool], Path]
+    # self, mode, src, src_rel, out_dir, doCompileCommands, do_not_replace_anything_with_calls -> object
+    Compile_Function: TypeAlias = Callable[["Toolchain", BuildMode, Path, Path, Path, bool, bool], Path]
 
     # self, mode, objects, name, out_dir -> lib
     Archive_Function: TypeAlias = Callable[["Toolchain", BuildMode, list[Path], str, Path], Path]
@@ -108,14 +108,16 @@ class Toolchain:
         self.libraries.append(lib)
 
 
-    def Compile_C_Source(self, mode: BuildMode, src: Path, src_rel: Path, out_dir: Path, doCompileCommands: bool) -> Path:
-        return self._Compile_C_Source(self, mode, src, src_rel, out_dir, doCompileCommands)
-    
-    def Compile_CPP_Source(self, mode: BuildMode, src: Path, src_rel: Path, out_dir: Path, doCompileCommands: bool) -> Path:
-        return self._Compile_CPP_Source(self, mode, src, src_rel, out_dir, doCompileCommands)
+    # -fno-tree-loop-distribute-patterns
+    def Compile_C_Source(self, mode: BuildMode, src: Path, src_rel: Path, out_dir: Path, doCompileCommands: bool, do_not_replace_anything_with_calls: bool) -> Path:
+        return self._Compile_C_Source(self, mode, src, src_rel, out_dir, doCompileCommands, do_not_replace_anything_with_calls)
+
+    # -fno-tree-loop-distribute-patterns
+    def Compile_CPP_Source(self, mode: BuildMode, src: Path, src_rel: Path, out_dir: Path, doCompileCommands: bool, do_not_replace_anything_with_calls: bool) -> Path:
+        return self._Compile_CPP_Source(self, mode, src, src_rel, out_dir, doCompileCommands, do_not_replace_anything_with_calls)
 
     def Compile_Assembly_Source(self, mode: BuildMode, src: Path, src_rel: Path, out_dir: Path, doCompileCommands: bool) -> Path:
-        return self._Compile_Assembly_Source(self, mode, src, src_rel, out_dir, doCompileCommands)
+        return self._Compile_Assembly_Source(self, mode, src, src_rel, out_dir, doCompileCommands, False)
 
     def Archive_Objects(self, mode: BuildMode, objects: list[Path], name: str, out_dir: Path) -> Path:
         return self._Archive_Objects(self, mode, objects, name, out_dir)

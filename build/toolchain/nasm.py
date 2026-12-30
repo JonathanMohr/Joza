@@ -7,7 +7,7 @@ from typing import assert_never
 from pathlib import Path
 import subprocess
 
-def Compile_Assembly_Source(self: toolchain.Toolchain, mode: BuildMode, src: Path, src_rel: Path, out_dir: Path, doCompileCommands: bool) -> Path:
+def Compile_Assembly_Source(self: toolchain.Toolchain, mode: BuildMode, src: Path, src_rel: Path, out_dir: Path, doCompileCommands: bool, do_not_replace_anything_with_calls: bool) -> Path:
     NASM = toolchain.Require_Tool("nasm")
 
     match mode.target.architecture:

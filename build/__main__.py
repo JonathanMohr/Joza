@@ -21,7 +21,7 @@ import subprocess
 import shutil
 
 
-def Build_Sources_To_Objects(logger: logging.Logger, toolchain: Toolchain, mode: BuildMode, src_dir: Path, build_dir: Path, doCompileCommands: bool) -> list[Path]:
+def Build_Sources_To_Objects(logger: logging.Logger, toolchain: Toolchain, mode: BuildMode, src_dir: Path, build_dir: Path, doCompileCommands: bool, do_not_replace_anything_with_calls: bool = False) -> list[Path]:
     patterns = ["*.c", "*.cpp", "*.asm"]
 
     files: list[Path] = []
@@ -32,9 +32,9 @@ def Build_Sources_To_Objects(logger: logging.Logger, toolchain: Toolchain, mode:
     for file in files:
         try:
             if file.suffix == ".c":
-                object = toolchain.Compile_C_Source(mode, file, file.relative_to(src_dir), build_dir, doCompileCommands)
+                object = toolchain.Compile_C_Source(mode, file, file.relative_to(src_dir), build_dir, doCompileCommands, do_not_replace_anything_with_calls)
             elif file.suffix == ".cpp":
-                object = toolchain.Compile_CPP_Source(mode, file, file.relative_to(src_dir), build_dir, doCompileCommands)
+                object = toolchain.Compile_CPP_Source(mode, file, file.relative_to(src_dir), build_dir, doCompileCommands, do_not_replace_anything_with_calls)
             elif file.suffix == ".asm":
                 object = toolchain.Compile_Assembly_Source(mode, file, file.relative_to(src_dir), build_dir, False) # TODO
             else:
@@ -66,6 +66,8 @@ def build_loader(logger: buildlogger.BuildLogger, build_context: BuildContext, b
         _loader_firmware_interface = loader_firmware / "interface"
 
         loader_core = loader_dir / "core"
+        loader_base = loader_dir / "base"
+        loader_include = loader_dir / "include"
         loader_arch_include = loader_arch / "include"
         loader_arch_src = loader_arch / "src"
         loader_firmware_include = loader_firmware / "include"
@@ -78,7 +80,8 @@ def build_loader(logger: buildlogger.BuildLogger, build_context: BuildContext, b
         loader_linker_script = loader_firmware_arch / "linker.ld"
 
         core_build = build_dir / "core"
-
+        base_build = build_dir / "base"
+    
         arch_build = build_dir / "arch"
 
         firmware_build = build_dir / "firmware"
@@ -108,17 +111,19 @@ def build_loader(logger: buildlogger.BuildLogger, build_context: BuildContext, b
 
         loader_toolchain = toolchain.Copy()
         loader_toolchain.Add_Include_Directory(kernel_boot_dir)
+        loader_toolchain.Add_Include_Directory(loader_include)
         loader_toolchain.Add_Include_Directory(loader_arch_include)
         loader_toolchain.Add_Include_Directory(loader_firmware_include)
         loader_toolchain.Add_Include_Directory(loader_firmware_arch_include)
 
 
         core_objects = Build_Sources_To_Objects(logger, loader_toolchain, build_mode, loader_core, core_build, True)
+        base_objects = Build_Sources_To_Objects(logger, loader_toolchain, build_mode, loader_base, base_build, True, True)
         arch_objects = Build_Sources_To_Objects(logger, loader_toolchain, build_mode, loader_arch_src, arch_build, True)
         general_firmware_objects = Build_Sources_To_Objects(logger, loader_toolchain, build_mode, loader_firmware_src, general_firmware_build, True)
         arch_firmware_objects = Build_Sources_To_Objects(logger, loader_toolchain, build_mode, loader_firmware_arch_src, arch_firmware_build_dir, True)
 
-        loader_executable, loader_map = loader_toolchain.Link_Kernel(build_mode, [*core_objects, *arch_objects, *general_firmware_objects, *arch_firmware_objects], [], loader_linker_script, "loader", build_dir)
+        loader_executable, loader_map = loader_toolchain.Link_Kernel(build_mode, [*core_objects, *base_objects, *arch_objects, *general_firmware_objects, *arch_firmware_objects], [], loader_linker_script, "loader", build_dir)
 
         match firmware:
             case Firmware.BIOS:

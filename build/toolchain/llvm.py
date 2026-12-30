@@ -258,7 +258,7 @@ def Get_Link_Flags(mode: BuildMode, full_link: bool) -> list[str]:
     return flags
 
 
-def Compile_C_Source(self: toolchain.Toolchain, mode: BuildMode, src: Path, src_rel: Path, out_dir: Path, doCompileCommands: bool) -> Path:
+def Compile_C_Source(self: toolchain.Toolchain, mode: BuildMode, src: Path, src_rel: Path, out_dir: Path, doCompileCommands: bool, do_not_replace_anything_with_calls: bool) -> Path:
     CLANG = toolchain.Require_Tool("clang")
 
     out_file = out_dir / f"{src_rel}.o"
@@ -314,7 +314,7 @@ def Compile_C_Source(self: toolchain.Toolchain, mode: BuildMode, src: Path, src_
 
     return out_file
 
-def Compile_CPP_Source(self: toolchain.Toolchain, mode: BuildMode, src: Path, src_rel: Path, out_dir: Path, doCompileCommands: bool) -> Path:
+def Compile_CPP_Source(self: toolchain.Toolchain, mode: BuildMode, src: Path, src_rel: Path, out_dir: Path, doCompileCommands: bool, do_not_replace_anything_with_calls: bool) -> Path:
     CLANGXX = toolchain.Require_Tool("clang++")
 
     out_file = out_dir / f"{src_rel}.o"
@@ -533,7 +533,7 @@ def Extract_Binary(self: toolchain.Toolchain, mode: BuildMode, executable: Path,
     LLVM_OBJCOPY = toolchain.Require_Tool("llvm-objcopy")
 
     bin = out_dir / f"{name}.bin"
-    
+
     args: list[str] = [
         "-O", "binary",
         str(executable),
