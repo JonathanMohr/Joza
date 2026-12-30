@@ -1,22 +1,36 @@
-#include <interrupt.h>
+#include <print.h>
 
-void BIOS_PrintString(const char* text)
-{
-    while (*text)
-    {
-        Registers regs = {0};
-
-        regs.eax = 0x0E00 | (uint8_t)*text;
-        regs.ebx = 0x0007;
-
-        BIOS_Interrupt(0x10, &regs);
-        text++;
-    }
-}
+#include <disk.h>
 
 void main(void)
 {
-    BIOS_PrintString("Hello World from the Joza-Loader\r\n");
+    Clear();
 
+    if (!Disk_Initialize())
+    {
+        PutString("Initializing disk failed!\r\n");
+        goto end;
+    }
+
+    PutString("Hello World from the Joza-Loader\r\n");
+
+    if (BootDisk.sectorSize > 4096)
+    {
+        PutString("Sector size of boot disk too big...\r\n");
+        goto end;
+    }
+
+    uint8_t buffer[4096];
+    Disk_SectorSize read = Disk_Read(&BootDisk, buffer, 0, 1);
+
+    if (read == 0)
+        PutString("Read failed!\r\n");
+    else if (read == 1)
+        PutString("Read succeeded!\r\n");
+    else
+        PutString("Read succeeded even more (it failed)!\r\n");
+
+end:
+    // TODO: Restart
     for(;;);
 }

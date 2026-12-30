@@ -177,6 +177,25 @@ saved_idt_descriptor:
     dw 0
     dd 0
 
+
+section .realmode.buffer alloc write align=4096
+
+
+;
+; extern uint8_t real_mode_buffer_big[4096];
+;
+global real_mode_buffer_big
+real_mode_buffer_big:
+    times 4096 db 0
+
+;
+; extern uint8_t real_mode_buffer[1024];
+;
+global real_mode_buffer
+real_mode_buffer:
+    times 1024 db 0
+
+
 section .realmode.stack alloc write align=16
 
 bios_stack_bottom:

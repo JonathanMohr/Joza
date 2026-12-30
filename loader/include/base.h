@@ -42,6 +42,7 @@ char* strrchr(const char* s, int c);
 char* strnrchr(const char* s, int c, size_t n);
 
 
+
 #ifdef __cplusplus
 }
 #endif

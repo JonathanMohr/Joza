@@ -1,5 +1,5 @@
-#ifndef LOADER_BIOS_TYPES_H
-#define LOADER_BIOS_TYPES_H
+#ifndef LOADER_TYPES_H
+#define LOADER_TYPES_H
 
 #ifdef __cplusplus
 extern "C" {
@@ -19,7 +19,10 @@ typedef long long int64_t;
 typedef unsigned long long uint64_t;
 
 
+#define SIZE_MAX 0xFFFFFFFF
 typedef unsigned long size_t;
+
+typedef unsigned long uintptr_t;
 
 
 #ifdef __cplusplus

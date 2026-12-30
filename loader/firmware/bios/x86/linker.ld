@@ -10,7 +10,8 @@ SECTIONS
 
     .entry                      : { __entry_start = .;      *(.entry)           }
     .realmode                   : { __realmode_start = .;   *(.realmode)
-                                                            *(.realmode.stack)  }
+                                                            *(.realmode.stack)
+                                                            *(.realmode.buffer) }
 
     __realmode_end = .;
 
