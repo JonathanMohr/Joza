@@ -137,6 +137,47 @@ bool FAT_ReadFAT(FAT_Data* data, uint32_t cluster, uint32_t* out)
 }
 
 
+uint16_t FAT1X_ReadRootDirectoryEntries(FAT_Data* data, uint16_t index, uint16_t count, uint8_t* out)
+{
+    if (data->version == FAT_32)
+        return 0;
+
+    if (count == 0)
+        return 0;
+
+    if (index > data->specific.fat12_16.rootDirEntryCount)
+        return 0;
+
+    if (count > data->specific.fat12_16.rootDirEntryCount - index)
+        count = data->specific.fat12_16.rootDirEntryCount - index;
+
+    const uint32_t entriesPerSector = data->bytesPerSector / LOADER_FAT_DIRENT_SIZE;
+
+    uint32_t sector = data->specific.fat12_16.rootDirSector + (index / entriesPerSector);
+    uint32_t entryInSector = index % entriesPerSector;
+    uint16_t remaining = count;
+    
+    while (remaining > 0)
+    {
+        uint32_t n = entriesPerSector - entryInSector;
+        if (n > remaining)
+            n = remaining;
+
+        if (data->usedDevice->operations->read(data->usedDevice, data->buffer, sector, 1) != 1)
+            break;
+
+        memcpy(out, data->buffer + entryInSector * LOADER_FAT_DIRENT_SIZE, n * LOADER_FAT_DIRENT_SIZE);
+
+        out += n * LOADER_FAT_DIRENT_SIZE;
+        remaining -= n;
+        entryInSector = 0;
+        sector++;
+    }
+
+    return count - remaining;
+}
+
+
 void FAT_Close(Filesystem* fs)
 {
     FAT_Data* data = fs->data;

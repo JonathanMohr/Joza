@@ -309,6 +309,8 @@ static inline Disk_SectorSize FAT_GetClusterStart(FAT_Data* data, uint32_t clust
     return (uint64_t)(cluster - 2) * (uint64_t)data->sectorsPerCluster + (uint64_t)data->dataSector;
 }
 
+uint16_t FAT1X_ReadRootDirectoryEntries(FAT_Data* data, uint16_t index, uint16_t count, uint8_t* out);
+
 
 void FAT_Close(Filesystem* fs);
 bool FAT_GetRoot(Filesystem* fs, File* rootOut);
