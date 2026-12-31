@@ -77,6 +77,7 @@ class Filesystem(Enum):
 class Partition:
     size: int
     filesystem: Filesystem
+    root: Path | None
     kernel: str | None
 
 @dataclass()
@@ -126,7 +127,7 @@ def getTomlField(parent: dict[str, Any], name: str, full_name: str, t: type[T], 
     return raw
 
 
-def parseDisk(disk: dict[str, Any], path: str, case_name: str, index: int) -> Disk:
+def parseDisk(disk: dict[str, Any], path: str, case_path: Path, case_name: str, index: int) -> Disk:
     name = getTomlField(disk, "name", f"{path}.name", str, case_name)
     size = getTomlField(disk, "size", f"{path}.size", int, case_name)
 
@@ -158,11 +159,14 @@ def parseDisk(disk: dict[str, Any], path: str, case_name: str, index: int) -> Di
             partition_filesystem_str = getTomlField(partition, "filesystem", f"{partition_path}.filesystem", str, case_name)
             partition_filesystem = Filesystem.from_string(partition_filesystem_str)
 
+            partition_root = getOptionalTomlField(partition, "root", f"{partition_path}.root", str, case_name)
+
             partition_kernel = getOptionalTomlField(partition, "kernel", f"{partition_path}.kernel", str, case_name)
 
             partitions.append(Partition(
                 partition_size,
                 partition_filesystem,
+                case_path / partition_root if partition_root is not None else None,
                 partition_kernel
             ))
 
@@ -206,7 +210,7 @@ def parseDisk(disk: dict[str, Any], path: str, case_name: str, index: int) -> Di
     )
 
 
-def readConfig(config_file: Path, case_name: str) -> Case:
+def readConfig(case_path: Path, config_file: Path, case_name: str) -> Case:
     with config_file.open("rb") as f:
         config_data = tomllib.load(f)
 
@@ -216,7 +220,7 @@ def readConfig(config_file: Path, case_name: str) -> Case:
     for index, disk_raw in enumerate(disks_raw):
         if not isinstance(disk_raw, dict):
             raise RuntimeError(f"Invalid disks entry in {case_name}")
-        disk = parseDisk(cast(dict[str, Any], disk_raw), f"disks[{index}]", case_name, index)
+        disk = parseDisk(cast(dict[str, Any], disk_raw), f"disks[{index}]", case_path, case_name, index)
         disks.append(disk)
 
     return Case(
@@ -241,7 +245,7 @@ def parseCase(case_path: Path, case_name: str) -> Case:
     if not case_config.exists():
         raise RuntimeError(f"config.toml does not exist for {case_name}")
 
-    return readConfig(case_config, case_name)
+    return readConfig(case_path, case_config, case_name)
 
 
 def getCase(cases_dir: Path, case_name: str) -> Case:
@@ -344,6 +348,15 @@ def createImage(logger: BuildLogger, case: Case, loader: Loader, kernel: Path, b
                         PHX, "filesystem",
                         "format", f"{image}@:{current_partition_index}", partition.filesystem.phx_type
                     ], check=True)
+
+                if partition.root is not None:
+                    logger.build(f"Adding root directory to filesystem of partition {current_partition_index} of {image}")
+
+                    subprocess.run([
+                        PHX, "filesystem",
+                        "insert", f"{image}@:{current_partition_index}",
+                        "/", str(partition.root)
+                    ])
 
                 if partition.kernel is not None:
                     logger.build(f"Adding kernel to filesystem of partition {current_partition_index} of {image}")

@@ -4,6 +4,30 @@
 #include <partition.h>
 #include <filesystem.h>
 
+static void ListDirectory(Filesystem* filesystem, File* directory, int depth)
+{
+    static char name[FILE_NAME_MAX + 1];
+    File entry;
+
+    while (filesystem->operations->dir_readEntry(filesystem, directory, &entry, name))
+    {
+        for (int i = 0; i < depth; i++)
+            PutString("  ");
+
+        if (entry.type == FILE_TYPE_DIRECTORY)
+            PutString("<DIR>  ");
+        else
+            PutString("<FILE> ");
+        PutString(name);
+        PutString("\r\n");
+
+        if (entry.type == FILE_TYPE_DIRECTORY && depth < 8)
+            ListDirectory(filesystem, &entry, depth + 1);
+
+        filesystem->operations->closeFile(filesystem, &entry);
+    }
+}
+
 void main(void)
 {
     Clear();
@@ -70,20 +94,7 @@ void main(void)
         goto fs_end;
     }
 
-    char name[FILE_NAME_MAX + 1];
-    File entry;
-
-    while (filesystem.operations->dir_readEntry(&filesystem, &root, &entry, name))
-    {
-        if (entry.type == FILE_TYPE_DIRECTORY)
-            PutString("<DIR>  ");
-        else
-            PutString("<FILE> ");
-        PutString(name);
-        PutString("\r\n");
-
-        filesystem.operations->closeFile(&filesystem, &entry);
-    }
+    ListDirectory(&filesystem, &root, 0);
 
     filesystem.operations->closeFile(&filesystem, &root);
 

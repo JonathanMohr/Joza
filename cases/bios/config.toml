@@ -16,4 +16,5 @@ bpb = false
 [[disks.partitions]]
 size = 0x60000000 # 1.5G
 filesystem = "fat"
+root = "main-root"
 kernel = "/sys/kernel.sys"
