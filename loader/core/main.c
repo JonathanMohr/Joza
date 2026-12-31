@@ -16,13 +16,6 @@ void main(void)
         goto end;
     }
 
-    if (BootDisk.sectorSize > 4096)
-    {
-        PutString("Sector size of boot disk too big...\r\n");
-        Disk_Close(&BootDisk);
-        goto end;
-    }
-
     Disk_Device disk;
     if (!Create_Disk_Device(&disk, &BootDisk))
     {

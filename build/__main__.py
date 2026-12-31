@@ -417,7 +417,7 @@ def main() -> bool:
     toolchain.Set_STDC(STDC.C99)
     toolchain.Set_STDCPP(STDCPP.CPP98)
 
-    if args.debug:
+    if args.debug_build:
         build_mode = BuildMode(
             target=target,
             werror=True,
@@ -444,7 +444,7 @@ def main() -> bool:
             project_root=str(project_root)
         )
 
-    build_dir = build_root_dir / target.path_name / ("debug" if args.debug else "release")
+    build_dir = build_root_dir / target.path_name / ("debug" if args.debug_build else "release")
 
 
     match architecture:

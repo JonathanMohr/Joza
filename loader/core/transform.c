@@ -78,35 +78,48 @@ static Disk_SectorSize TRD_Read_TargetMultiple(Transform_Data* data, uint8_t* bu
     return srcRead / data->ratio;
 }
 
+static bool TRD_ReadPartial(Transform_Data* data, uint8_t* buffer, Disk_SectorSize srcSector, Disk_SectorSize subOffset, Disk_SectorSize count)
+{
+    if (data->source->operations->read(data->source, data->scratch, srcSector, 1) != 1)
+        return false;
+
+    memcpy(buffer, data->scratch + (size_t)subOffset * data->targetSectorSize, (size_t)count * (size_t)data->targetSectorSize);
+    return true;
+}
+
 static Disk_SectorSize TRD_Read_SourceMultiple(Transform_Data* data, uint8_t* buffer, Disk_SectorSize sector, Disk_SectorSize count)
 {
-    const Disk_SectorSize targetSectorsPerRead = data->ratio * data->scratchSourceSectors;
-
+    Disk_SectorSize srcSector = sector / data->ratio;
+    const Disk_SectorSize subOffset = sector % data->ratio;
     Disk_SectorSize done = 0;
-    while (done < count)
+
+    if (subOffset != 0)
     {
-        const Disk_SectorSize remaining = count - done;
-        const Disk_SectorSize targetSector = sector + done;
-        const Disk_SectorSize subOffset = targetSector % data->ratio;
-        const Disk_SectorSize maxChunk = targetSectorsPerRead - subOffset;
-        const Disk_SectorSize chunk = (remaining < maxChunk) ? remaining : maxChunk;
+        const Disk_SectorSize available = data->ratio - subOffset;
+        const Disk_SectorSize head = (count < available) ? count : available;
 
-        const Disk_SectorSize firstSrcSector = targetSector / data->ratio;
-        const Disk_SectorSize lastSrcSector = (targetSector + chunk - 1) / data->ratio;
-        const Disk_SectorSize srcSectorCount = lastSrcSector - firstSrcSector + 1;
+        if (!TRD_ReadPartial(data, buffer, srcSector, subOffset, head))
+            return 0;
 
-        const Disk_SectorSize srcRead = data->source->operations->read(data->source, data->scratch, firstSrcSector, srcSectorCount);
-        if (srcRead == 0)
-            break;
-
-        Disk_SectorSize available = (srcRead * data->ratio) - subOffset;
-        if (available > chunk)
-            available = chunk;
-        
-        memcpy(buffer + (size_t)done * (size_t)data->targetSectorSize, data->scratch + subOffset * data->targetSectorSize, (size_t)available * (size_t)data->targetSectorSize);
-
-        done += available;
+        done = head;
+        srcSector++;
     }
+
+    const Disk_SectorSize whole = (count - done) / data->ratio;
+    if (whole != 0)
+    {
+        const Disk_SectorSize got = data->source->operations->read(data->source, buffer + (size_t)done * data->targetSectorSize, srcSector, whole);
+
+        done += got * data->ratio;
+        if (got < whole)
+            return done;
+
+        srcSector += whole;
+    }
+
+    const Disk_SectorSize tail = count - done;
+    if (tail != 0 && TRD_ReadPartial(data, buffer + (size_t)done * data->targetSectorSize, srcSector, 0, tail))
+        done += tail;
 
     return done;
 }
@@ -163,14 +176,14 @@ static Disk_SectorSize TRD_Read(Disk_Device* device, void* buffer, Disk_SectorSi
     if (count == 0)
         return 0;
 
-    if (count > SIZE_MAX / data->targetSectorSize)
-        return 0;
-
     if (sector >= device->totalSectors)
         return 0;
 
     if (count > device->totalSectors - sector)
         count = device->totalSectors - sector;
+
+    if (count > SIZE_MAX / data->targetSectorSize)
+        return 0;
 
     switch (data->relation)
     {
@@ -205,7 +218,7 @@ const struct Disk_Device_Operations TRD_Operations = {
 
 bool Create_Transform_Device(Disk_Device* device, Disk_SectorSize targetSectorSize, bool takeOwnership, Disk_Device* outDevice)
 {
-    if (targetSectorSize == 0 || device->sectorSize == 0)
+    if (targetSectorSize == 0 || device->sectorSize == 0 || targetSectorSize > SIZE_MAX || device->sectorSize > SIZE_MAX)
         return false;
 
     Transform_Data* data = malloc(sizeof(Transform_Data));
@@ -240,18 +253,8 @@ bool Create_Transform_Device(Disk_Device* device, Disk_SectorSize targetSectorSi
         }
         outSectorCount = device->totalSectors * data->ratio;
 
-        Disk_SectorSize srcSectors = 4096 / device->sectorSize;
-        if (srcSectors == 0)
-            srcSectors = 1;
-
-        if (device->sectorSize > SIZE_MAX / srcSectors)
-        {
-            free(data);
-            return false;
-        }
-
-        data->scratchSourceSectors = srcSectors;
-        data->scratch = malloc((size_t)srcSectors * (size_t)device->sectorSize);
+        data->scratchSourceSectors = 1;
+        data->scratch = malloc((size_t)device->sectorSize);
         if (!data->scratch)
         {
             free(data);
