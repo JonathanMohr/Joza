@@ -6,7 +6,7 @@ interface = "ide"
 medium = "disk"
 
 # filesystem = "fat"
-scheme = "gpt"
+scheme = "mbr"
 
 [disks.bios]
 bootloader = true
