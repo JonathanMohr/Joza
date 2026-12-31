@@ -12,6 +12,13 @@ extern "C" {
 #endif
 
 
+/*
+    TODO: Better .. handling
+    TODO: dupFile operation
+    TODO: Separating open file and file itself
+*/
+
+
 #define FILE_NAME_MAX 511
 
 
@@ -62,6 +69,8 @@ struct Filesystem
 };
 
 bool Filesystem_Open(Filesystem* out, Disk_Device* device);
+
+bool Filesystem_GetEntry(Filesystem* filesystem, const char* path, File* wd, File* out);
 
 
 #ifdef __cplusplus

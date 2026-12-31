@@ -1,32 +1,9 @@
 #include <print.h>
+#include <base.h>
 
 #include <device.h>
 #include <partition.h>
 #include <filesystem.h>
-
-static void ListDirectory(Filesystem* filesystem, File* directory, int depth)
-{
-    static char name[FILE_NAME_MAX + 1];
-    File entry;
-
-    while (filesystem->operations->dir_readEntry(filesystem, directory, &entry, name))
-    {
-        for (int i = 0; i < depth; i++)
-            PutString("  ");
-
-        if (entry.type == FILE_TYPE_DIRECTORY)
-            PutString("<DIR>  ");
-        else
-            PutString("<FILE> ");
-        PutString(name);
-        PutString("\r\n");
-
-        if (entry.type == FILE_TYPE_DIRECTORY && depth < 8)
-            ListDirectory(filesystem, &entry, depth + 1);
-
-        filesystem->operations->closeFile(filesystem, &entry);
-    }
-}
 
 void main(void)
 {
@@ -87,16 +64,27 @@ void main(void)
         goto end;
     }
 
-    File root;
-    if (!filesystem.operations->getRoot(&filesystem, &root))
+    File kernel;
+    if (!Filesystem_GetEntry(&filesystem, "/sys/kernel.sys", NULL, &kernel))
     {
-        PutString("Could not get root directory!\r\n");
+        PutString("Could not find kernel file!\r\n");
         goto fs_end;
     }
 
-    ListDirectory(&filesystem, &root, 0);
+    char buffer[128];
+    File_Size read = filesystem.operations->file_read(&filesystem, &kernel, buffer, 128);
+    size_t toPrint = (read < sizeof(buffer)) ? (size_t)read : sizeof(buffer);
+    PutString("/sys/kernel.sys:\r\n");
+    for (size_t i = 0; i < toPrint; i++)
+    {
+        char c = buffer[i];
+        if (c == '\n')
+            PutString("\r\n");
+        else
+            PutChar(c);
+    }
 
-    filesystem.operations->closeFile(&filesystem, &root);
+    filesystem.operations->closeFile(&filesystem, &kernel);
 
 fs_end:
     filesystem.operations->close(&filesystem);
