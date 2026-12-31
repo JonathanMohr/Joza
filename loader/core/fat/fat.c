@@ -1,3 +1,4 @@
+#include "filesystem.h"
 #include <fat/fat.h>
 
 #include <base.h>
@@ -19,6 +20,123 @@ struct Filesystem_Operations FAT_Operations = {
 };
 
 
+FAT_ClusterInfo FAT_Cluster(FAT_Data* data, uint32_t cluster)
+{
+    switch (data->version)
+    {
+        case FAT_12:
+            if (cluster == 0x000)
+                return FAT_CLUSTER_FREE;
+            if (cluster == 0x001)
+                return FAT_CLUSTER_ERROR;
+            if (cluster <  0xFF7)
+                return FAT_CLUSTER_NORMAL;
+            if (cluster == 0xFF7)
+                return FAT_CLUSTER_BAD;
+            if (cluster <= 0xFFF)
+                return FAT_CLUSTER_EOC;
+            break;
+
+        case FAT_16:
+            if (cluster == 0x0000)
+                return FAT_CLUSTER_FREE;
+            if (cluster == 0x0001)
+                return FAT_CLUSTER_ERROR;
+            if (cluster <  0xFFF7)
+                return FAT_CLUSTER_NORMAL;
+            if (cluster == 0xFFF7)
+                return FAT_CLUSTER_BAD;
+            if (cluster <= 0xFFFF)
+                return FAT_CLUSTER_EOC;
+            break;
+
+        case FAT_32:
+            if (cluster == 0x00000000)
+                return FAT_CLUSTER_FREE;
+            if (cluster == 0x00000001)
+                return FAT_CLUSTER_ERROR;
+            if (cluster <  0x0FFFFFF7)
+                return FAT_CLUSTER_NORMAL;
+            if (cluster == 0x0FFFFFF7)
+                return FAT_CLUSTER_BAD;
+            if (cluster <= 0x0FFFFFFF)
+                return FAT_CLUSTER_EOC;
+            break;
+    }
+
+    return FAT_CLUSTER_ERROR;
+}
+
+bool FAT_ReadFAT(FAT_Data* data, uint32_t cluster, uint32_t* out)
+{
+    if (cluster >= data->totalClusters + 2)
+        return false;
+
+    uint64_t fatIndex;
+    uint8_t entrySize;
+
+    switch (data->version)
+    {
+        case FAT_12:
+            fatIndex = (uint64_t)cluster * 3 / 2;
+            entrySize = 2;
+            break;
+
+        case FAT_16:
+            fatIndex = (uint64_t)cluster * 2;
+            entrySize = 2;
+            break;
+
+        case FAT_32:
+            fatIndex = (uint64_t)cluster * 4;
+            entrySize = 4;
+            break;
+    }
+
+    uint64_t fatStartSector = (uint64_t)data->fatSector;
+    if (data->activeFat != FAT_ACTIVE_ALL)
+        fatStartSector += (uint64_t)(data->fatSize / data->fatCount) * (uint64_t)data->activeFat;
+
+    uint64_t currentSector = fatStartSector + fatIndex / (uint64_t)data->bytesPerSector;
+    const uint16_t offsetInSector = (uint16_t)(fatIndex % (uint64_t)data->bytesPerSector);
+
+    if (data->usedDevice->operations->read(data->usedDevice, data->buffer, currentSector, 1) != 1)
+        return false;
+
+    uint8_t entryBytes[4];
+    for (uint8_t i = 0; i < entrySize; i++)
+    {
+        if (offsetInSector + i == data->bytesPerSector)
+        {
+            currentSector++;
+            if (data->usedDevice->operations->read(data->usedDevice, data->buffer, currentSector, 1) != 1)
+                return false;
+        }
+        entryBytes[i] = data->buffer[((uint32_t)offsetInSector + (uint32_t)i) % (uint32_t)data->bytesPerSector];
+    }
+
+    switch (data->version)
+    {
+        case FAT_12:
+        {
+            const uint16_t rawValue = Read_Le_u16(entryBytes);
+            *out = ((cluster & 1) != 0) ? (rawValue >> 4) : (rawValue & 0x0FFF);
+            break;
+        }
+
+        case FAT_16:
+            *out = Read_Le_u16(entryBytes);
+            break;
+
+        case FAT_32:
+            *out = Read_Le_u32(entryBytes) & 0x0FFFFFFF;
+            break;
+    }
+
+    return true;
+}
+
+
 void FAT_Close(Filesystem* fs)
 {
     FAT_Data* data = fs->data;
@@ -28,6 +146,43 @@ void FAT_Close(Filesystem* fs)
 
     free(data->buffer);
     free(data);
+}
+
+bool FAT_GetRoot(Filesystem* fs, File* rootOut)
+{
+    FAT_Data* data = fs->data;
+
+    FAT_File_Extra* extra = malloc(sizeof(FAT_File_Extra));
+    if (!extra)
+        return false;
+
+    rootOut->extra = extra;
+    rootOut->pos = 0;
+
+    rootOut->size = 0;
+    rootOut->type = FILE_TYPE_DIRECTORY;
+
+    if (data->version == FAT_32)
+    {
+        extra->currentCluster = data->specific.fat32.rootDirCluster;
+        extra->startCluster = data->specific.fat32.rootDirCluster;
+        extra->is_fat12_16_root = false;
+    }
+    else
+    {
+        extra->currentCluster = 0;
+        extra->startCluster = 0;
+        extra->is_fat12_16_root = true;
+    }
+
+    return true;
+}
+
+void FAT_CloseFile(Filesystem* fs, File* file)
+{
+    (void)fs;
+    FAT_File_Extra* extra = file->extra;
+    free(extra);
 }
 
 

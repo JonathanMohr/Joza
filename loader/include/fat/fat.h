@@ -3,6 +3,7 @@
 
 
 #include "device.h"
+#include "disk.h"
 #include <bool.h>
 #include <filesystem.h>
 
@@ -283,11 +284,30 @@ typedef struct
 typedef struct
 {
     uint32_t currentCluster;
+    uint32_t startCluster;
     bool is_fat12_16_root;
 } FAT_File_Extra;
 
 
 bool FAT_Open(Filesystem* out, Disk_Device* device);
+
+
+typedef enum
+{
+    FAT_CLUSTER_NORMAL,
+    FAT_CLUSTER_FREE,
+    FAT_CLUSTER_BAD,
+    FAT_CLUSTER_EOC,
+    FAT_CLUSTER_ERROR
+} FAT_ClusterInfo;
+
+FAT_ClusterInfo FAT_Cluster(FAT_Data* data, uint32_t cluster);
+bool FAT_ReadFAT(FAT_Data* data, uint32_t cluster, uint32_t* out);
+
+static inline Disk_SectorSize FAT_GetClusterStart(FAT_Data* data, uint32_t cluster)
+{
+    return (uint64_t)(cluster - 2) * (uint64_t)data->sectorsPerCluster + (uint64_t)data->dataSector;
+}
 
 
 void FAT_Close(Filesystem* fs);
