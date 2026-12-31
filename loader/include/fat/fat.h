@@ -317,6 +317,7 @@ bool FAT_GetRoot(Filesystem* fs, File* rootOut);
 void FAT_CloseFile(Filesystem* fs, File* file);
 
 bool FAT_Dir_GetEntryCount(Filesystem* fs, File* dir, File_Size* entryCountOut);
+bool FAT_Dir_Reset(Filesystem* fs, File* dir);
 bool FAT_Dir_ReadEntry(Filesystem* fs, File* dir, File* entryOut);
 bool FAT_Dir_LookupEntry(Filesystem* fs, File* dir, const char* name, File* entryOut);
 

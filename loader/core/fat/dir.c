@@ -118,8 +118,147 @@ bool FAT_Dir_GetEntryCount(Filesystem* fs, File* dir, File_Size* entryCountOut)
     return true;
 }
 
+bool FAT_Dir_Reset(Filesystem* fs, File* dir)
+{
+    // TODO
+    (void)fs;
+    (void)dir;
+    return false;
+}
+
 bool FAT_Dir_ReadEntry(Filesystem* fs, File* dir, File* entryOut)
 {
+    FAT_Data* data = fs->data;
+    FAT_File_Extra* extra = dir->extra;
+
+    uint16_t lfnChars[20 * 13];
+    uint8_t lfnExpected = 0;
+    uint8_t lfnChecksum = 0;
+    bool haveLfn = false;
+
+    while (1)
+    {
+        uint32_t entryCluster;
+        uint32_t entryIndex;
+        uint8_t entry[LOADER_FAT_DIRENT_SIZE];
+
+        if (extra->is_fat12_16_root)
+        {
+            if (dir->pos >= data->specific.fat12_16.rootDirEntryCount)
+                return false;
+
+            entryIndex = (uint32_t)dir->pos;
+            entryCluster = 0;
+
+            if (FAT1X_ReadRootDirectoryEntries(data, (uint16_t)entryIndex, 1, entry) != 1)
+                return false;
+        }
+        else
+        {
+            const uint32_t entriesPerCluster = data->bytesPerCluster / LOADER_FAT_DIRENT_SIZE;
+            uint32_t indexInCluster = dir->pos % entriesPerCluster;
+            uint32_t offsetInCluster = indexInCluster * LOADER_FAT_DIRENT_SIZE;
+
+            if (indexInCluster == 0 && dir->pos != 0)
+            {
+                if (FAT_Cluster(data, extra->currentCluster) != FAT_CLUSTER_NORMAL)
+                    return false;
+
+                uint32_t nextCluster;
+                if (!FAT_ReadFAT(data, extra->currentCluster, &nextCluster))
+                    return false;
+
+                if (FAT_Cluster(data, extra->currentCluster) != FAT_CLUSTER_NORMAL)
+                    return false;
+
+                extra->currentCluster = nextCluster;
+            }
+
+            if (FAT_Cluster(data, extra->currentCluster) != FAT_CLUSTER_NORMAL)
+                return false;
+
+            const uint32_t sectorOffset = offsetInCluster / data->bytesPerSector;
+            const uint32_t offsetInSector = offsetInCluster % data->bytesPerSector;
+
+            if (data->usedDevice->operations->read(data->usedDevice, data->buffer, FAT_GetClusterStart(data, extra->currentCluster) + sectorOffset, 1) != 1)
+                return false;
+
+            entryCluster = extra->currentCluster;
+            entryIndex = indexInCluster;
+            memcpy(&entry, data->buffer + offsetInSector, LOADER_FAT_DIRENT_SIZE);
+        }
+
+        dir->pos++;
+
+        if (Read_Le_u8(entry + LOADER_FAT_DIRENT_NAM) == LOADER_FAT_ENTRY_FREE)
+            return false;
+
+        if (Read_Le_u8(entry + LOADER_FAT_DIRENT_NAM) == LOADER_FAT_ENTRY_DELETED)
+        {
+            haveLfn = false;
+            continue;
+        }
+
+        if (Read_Le_u8(entry + LOADER_FAT_DIRENT_ATR) == LOADER_FAT_LFN_ATTRIBUTE)
+        {
+            // TODO: Make a little better
+
+            if (!data->readWithLFN) continue;
+
+            const uint8_t order = Read_Le_u8(entry + LOADER_FAT_LFNENT_ORD);
+
+            const uint8_t sequence = order & 0x1F;
+            const bool isLast = (order & 0x40) ? true : false;
+
+            if (sequence == 0 || sequence > 20)
+            {
+                haveLfn = false;
+                continue;
+            }
+
+            if (isLast)
+            {
+                memset(lfnChars, 0, sizeof(lfnChars));
+                lfnExpected = sequence;
+                lfnChecksum = Read_Le_u8(entry + LOADER_FAT_LFNENT_CHE);
+                haveLfn = true;
+            }
+            else if (!haveLfn || sequence != lfnExpected - 1 || Read_Le_u8(entry + LOADER_FAT_LFNENT_CHE) != lfnChecksum)
+            {
+                haveLfn = false;
+                continue;
+            }
+            else
+                lfnExpected = sequence;
+
+            uint16_t chars[13];
+            FAT_LFN_ExtractChars(entry, chars);
+            memcpy(&lfnChars[(sequence - 1) * 13], chars, sizeof(chars));
+
+            continue;
+        }
+
+        if (Read_Le_u8(entry + LOADER_FAT_DIRENT_ATR) & LOADER_FAT_ENTRY_VOLUME_LABEL)
+        {
+            haveLfn = false;
+            continue;
+        }
+
+        if (Read_Le_u8(entry + LOADER_FAT_DIRENT_NAM) == '.')
+        {
+            haveLfn = false;
+            continue;
+        }
+
+        const bool useLfn = (haveLfn && lfnExpected == 1 && FAT_LFN_Checksum(entry + LOADER_FAT_DIRENT_NAM) == lfnChecksum) ? true : false;
+
+        if (useLfn)
+        {
+            const size_t lfnLen = Charsets_Unicode_UTF16_Length(lfnChars, 20 * 13);
+            const size_t cap = sizeof(entryOut->name) - 1;
+        }
+    }
+
     // TODO
     (void)fs;
     (void)dir;

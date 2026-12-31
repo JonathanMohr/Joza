@@ -12,6 +12,7 @@ struct Filesystem_Operations FAT_Operations = {
     FAT_GetRoot,
     FAT_CloseFile,
     FAT_Dir_GetEntryCount,
+    FAT_Dir_Reset,
     FAT_Dir_ReadEntry,
     FAT_Dir_LookupEntry,
     FAT_File_Read,

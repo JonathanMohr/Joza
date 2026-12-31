@@ -38,6 +38,7 @@ struct Filesystem_Operations
 
     // Directories
     bool (*dir_getEntryCount)(Filesystem* fs, File* dir, File_Size* entryCountOut);
+    bool (*dir_reset)(Filesystem* fs, File* dir);
     bool (*dir_readEntry)(Filesystem* fs, File* dir, File* entryOut);
     bool (*dir_lookupEntry)(Filesystem* fs, File* dir, const char* name, File* entryOut);
 
