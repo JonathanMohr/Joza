@@ -12,6 +12,9 @@ extern "C" {
 #endif
 
 
+#define FILE_NAME_MAX 511
+
+
 typedef uint64_t File_Size;
 
 typedef uint32_t File_Type;
@@ -39,7 +42,7 @@ struct Filesystem_Operations
     // Directories
     bool (*dir_getEntryCount)(Filesystem* fs, File* dir, File_Size* entryCountOut);
     bool (*dir_reset)(Filesystem* fs, File* dir);
-    bool (*dir_readEntry)(Filesystem* fs, File* dir, File* entryOut);
+    bool (*dir_readEntry)(Filesystem* fs, File* dir, File* entryOut, char nameOut[FILE_NAME_MAX + 1]);
     bool (*dir_lookupEntry)(Filesystem* fs, File* dir, const char* name, File* entryOut);
 
     // File

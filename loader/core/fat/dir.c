@@ -1,6 +1,8 @@
 #include <fat/fat.h>
 
+#include <charsets/unicode.h>
 #include <bytes.h>
+#include <memory.h>
 
 bool FAT_Dir_GetEntryCount(Filesystem* fs, File* dir, File_Size* entryCountOut)
 {
@@ -120,13 +122,16 @@ bool FAT_Dir_GetEntryCount(Filesystem* fs, File* dir, File_Size* entryCountOut)
 
 bool FAT_Dir_Reset(Filesystem* fs, File* dir)
 {
-    // TODO
+    FAT_File_Extra* extra = dir->extra;
+
+    extra->currentCluster = extra->startCluster;
+    dir->pos = 0;
+
     (void)fs;
-    (void)dir;
-    return false;
+    return true;
 }
 
-bool FAT_Dir_ReadEntry(Filesystem* fs, File* dir, File* entryOut)
+bool FAT_Dir_ReadEntry(Filesystem* fs, File* dir, File* entryOut, char* nameOut)
 {
     FAT_Data* data = fs->data;
     FAT_File_Extra* extra = dir->extra;
@@ -168,7 +173,7 @@ bool FAT_Dir_ReadEntry(Filesystem* fs, File* dir, File* entryOut)
                 if (!FAT_ReadFAT(data, extra->currentCluster, &nextCluster))
                     return false;
 
-                if (FAT_Cluster(data, extra->currentCluster) != FAT_CLUSTER_NORMAL)
+                if (FAT_Cluster(data, nextCluster) != FAT_CLUSTER_NORMAL)
                     return false;
 
                 extra->currentCluster = nextCluster;
@@ -255,23 +260,91 @@ bool FAT_Dir_ReadEntry(Filesystem* fs, File* dir, File* entryOut)
         if (useLfn)
         {
             const size_t lfnLen = Charsets_Unicode_UTF16_Length(lfnChars, 20 * 13);
-            const size_t cap = sizeof(entryOut->name) - 1;
-        }
-    }
+            const size_t cap = FILE_NAME_MAX;
 
-    // TODO
-    (void)fs;
-    (void)dir;
-    (void)entryOut;
-    return false;
+            memset(nameOut, 0, FILE_NAME_MAX + 1);
+            size_t written = Charsets_Unicode_UTF16_ToUTF8(lfnChars, lfnLen, nameOut, cap, CHARSETS_UNICODE_ENDIANNESS_LITTLE);
+            if (written > cap)
+                return false; // Should not happen
+        }
+        else
+        {
+            char shortName[13];
+            FAT_BuildShortName(entry + LOADER_FAT_DIRENT_NAM, shortName);
+            uint32_t len = 0;
+            while (shortName[len] != '\0' && len < FILE_NAME_MAX)
+            {
+                nameOut[len] = shortName[len];
+                len++;
+            }
+            nameOut[len] = '\0';
+        }
+
+        haveLfn = false;
+
+        if (entryOut)
+        {
+            FAT_File_Extra* entryExtra = malloc(sizeof(FAT_File_Extra));
+            if (!entryExtra)
+                return false;
+
+            uint32_t startCluster = Read_Le_u16(entry + LOADER_FAT_DIRENT_FCL);
+            if (data->version == FAT_32)
+                startCluster += (uint32_t)Read_Le_u16(entry + LOADER_FAT_DIRENT_FCH) << 16;
+            uint32_t size = Read_Le_u32(entry + LOADER_FAT_DIRENT_FIS);
+            bool is_directory = (Read_Le_u8(entry + LOADER_FAT_DIRENT_ATR) & LOADER_FAT_ENTRY_DIRECTORY) != 0;
+
+            entryExtra->startCluster = startCluster;
+            entryExtra->currentCluster = startCluster;
+            entryExtra->is_fat12_16_root = false;
+
+            entryOut->extra = entryExtra;
+            entryOut->pos = 0;
+
+            entryOut->size = size;
+            entryOut->type = is_directory ? FILE_TYPE_DIRECTORY : FILE_TYPE_FILE;
+        }
+
+        (void)entryCluster;
+        return true;
+    }
 }
 
 bool FAT_Dir_LookupEntry(Filesystem* fs, File* dir, const char* name, File* entryOut)
 {
-    // TODO
-    (void)fs;
-    (void)dir;
-    (void)name;
-    (void)entryOut;
-    return false;
+    FAT_File_Extra* extra = dir->extra;
+
+    // TODO: Not nice
+    const File_Size oldPos = dir->pos;
+    const uint32_t oldCluster = extra->currentCluster;
+
+    FAT_Dir_Reset(fs, dir);
+
+    const size_t nameLen = strlen(name);
+
+    int result = 1;
+
+    char nameBuffer[FILE_NAME_MAX + 1];
+    while (1)
+    {
+        // TODO: Do something against cycles
+
+        if (!FAT_Dir_ReadEntry(fs, dir, entryOut, nameBuffer))
+            break;
+
+        result = Charsets_Unicode_UTF8_CompareSimpleCaseInsensitive(nameBuffer, Charsets_Unicode_UTF8_Length(nameBuffer, sizeof(nameBuffer)), name, nameLen);
+        if (result == 0)
+            break;
+
+        if (entryOut)
+            FAT_CloseFile(fs, entryOut);
+    }
+
+    dir->pos = oldPos;
+    extra->currentCluster = oldCluster;
+
+    if (result != 0)
+        return false;
+
+    return true;
 }

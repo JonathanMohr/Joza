@@ -63,6 +63,31 @@ void main(void)
         goto end;
     }
 
+    File root;
+    if (!filesystem.operations->getRoot(&filesystem, &root))
+    {
+        PutString("Could not get root directory!\r\n");
+        goto fs_end;
+    }
+
+    char name[FILE_NAME_MAX + 1];
+    File entry;
+
+    while (filesystem.operations->dir_readEntry(&filesystem, &root, &entry, name))
+    {
+        if (entry.type == FILE_TYPE_DIRECTORY)
+            PutString("<DIR>  ");
+        else
+            PutString("<FILE> ");
+        PutString(name);
+        PutString("\r\n");
+
+        filesystem.operations->closeFile(&filesystem, &entry);
+    }
+
+    filesystem.operations->closeFile(&filesystem, &root);
+
+fs_end:
     filesystem.operations->close(&filesystem);
     partitionDevice.operations->close(&partitionDevice);
     partitionTable.free(&partitionTable);

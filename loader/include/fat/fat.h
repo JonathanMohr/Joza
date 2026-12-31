@@ -312,13 +312,19 @@ static inline Disk_SectorSize FAT_GetClusterStart(FAT_Data* data, uint32_t clust
 uint16_t FAT1X_ReadRootDirectoryEntries(FAT_Data* data, uint16_t index, uint16_t count, uint8_t* out);
 
 
+void FAT_LFN_ExtractChars(const void* lfn, uint16_t out[13]);
+uint8_t FAT_LFN_Checksum(const uint8_t shortName[11]);
+
+void FAT_BuildShortName(const uint8_t rawName[11], char out[13]);
+
+
 void FAT_Close(Filesystem* fs);
 bool FAT_GetRoot(Filesystem* fs, File* rootOut);
 void FAT_CloseFile(Filesystem* fs, File* file);
 
 bool FAT_Dir_GetEntryCount(Filesystem* fs, File* dir, File_Size* entryCountOut);
 bool FAT_Dir_Reset(Filesystem* fs, File* dir);
-bool FAT_Dir_ReadEntry(Filesystem* fs, File* dir, File* entryOut);
+bool FAT_Dir_ReadEntry(Filesystem* fs, File* dir, File* entryOut, char* nameOut);
 bool FAT_Dir_LookupEntry(Filesystem* fs, File* dir, const char* name, File* entryOut);
 
 File_Size FAT_File_Read(Filesystem* fs, File* file, void* buffer, File_Size size);
