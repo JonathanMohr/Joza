@@ -477,6 +477,7 @@ def main() -> bool:
 
             build_cache.update(version_header, version)
 
+
         # Loader
         loader = build_loader(logger, build_context, build_mode, toolchain.Copy(), firmwares, project_root / "loader", kernel_boot_dir, build_dir / "loader")
 

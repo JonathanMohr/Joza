@@ -70,14 +70,15 @@ bool FAT_Open(Filesystem* out, Disk_Device* device)
 
         const uint8_t fatCount = Read_Le_u8(sectorBuffer + LOADER_FAT_HEADER_FAC);
         const uint16_t rootDirEntryCount = Read_Le_u16(sectorBuffer + LOADER_FAT_HEADER_RDC);
-        const uint16_t totalSectors = Read_Le_u16(sectorBuffer + LOADER_FAT_HEADER_TOS) ? Read_Le_u16(sectorBuffer + LOADER_FAT_HEADER_TOS) : Read_Le_u16(sectorBuffer + LOADER_FAT_HEADER_LTS);
+        
+        const uint16_t totalSectors16 = Read_Le_u16(sectorBuffer + LOADER_FAT_HEADER_TOS);
+        const uint32_t totalSectors = totalSectors16 ? totalSectors16 : Read_Le_u32(sectorBuffer + LOADER_FAT_HEADER_LTS);
 
-        const uint16_t fatSize16 = Read_Le_u16(sectorBuffer + LOADER_FAT_HEADER_FAC);
+        const uint16_t fatSize16 = Read_Le_u16(sectorBuffer + LOADER_FAT_HEADER_FAS);
         const uint32_t fatSize = fatSize16 ? fatSize16 : Read_Le_u32(sectorBuffer + LOADER_FAT32_HEADER_FAS32);
 
         const uint16_t signature = Read_Le_u16(sectorBuffer + 510);
 
-        
         if (signature != LOADER_FAT_SIGNATURE)
             continue;
 
@@ -91,7 +92,6 @@ bool FAT_Open(Filesystem* out, Disk_Device* device)
         if (fatSize == 0 || totalSectors == 0 || fatCount == 0 || reservedSectors == 0 || reservedSectors >= totalSectors)
             continue;
 
-        
         const uint64_t fatSectors64 = (uint64_t)fatCount * (uint64_t)fatSize;
         if (fatSectors64 >= (uint64_t)totalSectors - (uint64_t)reservedSectors)
             continue;
@@ -115,6 +115,7 @@ bool FAT_Open(Filesystem* out, Disk_Device* device)
         uint32_t volumeID;
         (void)bootSignature;    // TODO
         (void)volumeID;         // TODO
+
 
         FAT_Version version;
         if (fatSize16 != 0)
@@ -178,7 +179,6 @@ bool FAT_Open(Filesystem* out, Disk_Device* device)
             continue; // TODO: Maybe not try back up bootsector
         }
 
-
         data->version = version;
 
         data->fatSector = reservedSectors;
@@ -213,6 +213,7 @@ bool FAT_Open(Filesystem* out, Disk_Device* device)
             data->specific.fat32.backupBootsector = backupBootsector;
             data->activeFat = (extFlags & (1 << 7)) ? (extFlags & 15) : FAT_ACTIVE_ALL;
         }
+
 
         data->readWithLFN = true;
 
