@@ -2,6 +2,7 @@
 
 #include <device.h>
 #include <partition.h>
+#include <filesystem.h>
 
 void main(void)
 {
@@ -38,20 +39,39 @@ void main(void)
         goto end;
     }
 
+    bool found = false;
+    Disk_Device partitionDevice;
+    Filesystem filesystem;
     for (size_t i = 0; i < partitionTable.partitionCount; i++)
     {
-        char msg[] = "Partition xx\r\n";
-        
-        if (i > 10)
-            msg[10] = '0' + (char)((i / 10) % 10);
-        else
-            msg[10] = '0';
+        Partition* partition = &partitionTable.partitions[i];
+        if (!Partition_Open(&partitionDevice, &disk, partition))
+        {
+            PutString("Could not open device for partition!\r\n");
+            partitionTable.free(&partitionTable);
+            disk.operations->close(&disk);
+            goto end;
+        }
 
-        msg[11] = '0' + (char)(i % 10);
+        if (Filesystem_Open(&filesystem, &partitionDevice))
+        {
+            found = true;
+            break;
+        }
 
-        PutString(msg);
+        partitionDevice.operations->close(&partitionDevice);
     }
 
+    if (!found)
+    {
+        PutString("Could not find a partition with a filesystem!\r\n");
+        partitionTable.free(&partitionTable);
+        disk.operations->close(&disk);
+        goto end;
+    }
+
+    filesystem.operations->close(&filesystem);
+    partitionDevice.operations->close(&partitionDevice);
     partitionTable.free(&partitionTable);
     disk.operations->close(&disk);
 

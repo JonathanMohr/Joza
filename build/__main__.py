@@ -396,6 +396,7 @@ def main() -> bool:
     compile_commands_path = project_root / "compile_commands.json"
 
     build_root_dir = project_root / ".build"
+    dist_dir = project_root / "dist"
 
     cases_dir = project_root / "cases"
 
@@ -479,6 +480,33 @@ def main() -> bool:
         # Loader
         loader = build_loader(logger, build_context, build_mode, toolchain.Copy(), firmwares, project_root / "loader", kernel_boot_dir, build_dir / "loader")
 
+
+
+        # Dist
+        if dist_dir.exists():
+            shutil.rmtree(str(dist_dir))
+        dist_dir.mkdir(parents=True, exist_ok=True)
+
+        ## Loader
+        dist_loader = dist_dir / "loader"
+        dist_loader.mkdir(parents=True, exist_ok=True)
+
+        ### BIOS
+        if loader.bios is not None:
+            dist_loader_bios = dist_loader / "bios"
+            dist_loader_bios.mkdir(parents=True, exist_ok=True)
+
+            dist_loader_bios_mbr = dist_loader_bios / "mbr.bin"
+            shutil.copyfile(str(loader.bios.mbr), str(dist_loader_bios_mbr))
+
+            dist_loader_bios_bpb = dist_loader_bios / "bpb.bin"
+            shutil.copyfile(str(loader.bios.bpb), str(dist_loader_bios_bpb))
+
+            dist_loader_bios_partition = dist_loader_bios / "partition.bin"
+            shutil.copyfile(str(loader.bios.partition), str(dist_loader_bios_partition))
+
+            dist_loader_bios_el_torito = dist_loader_bios / "el-torito.bin"
+            shutil.copyfile(str(loader.bios.el_torito), str(dist_loader_bios_el_torito))
 
 
         # Case

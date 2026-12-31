@@ -44,3 +44,18 @@ bool PutString(const char* str)
 
     return true;
 }
+
+bool PutData(const void* data, size_t len)
+{
+    const uint8_t* d = data;
+
+    Registers regs = {0};
+    for (size_t i = 0; i < len; i++)
+    {
+        regs.eax = 0x0E00 | (uint8_t)d[len]; // AH = 0Eh, AL = character
+        regs.ebx = 0x0007; // BH = 0, BL = 7
+        BIOS_Interrupt(0x10, &regs);
+    }
+
+    return true;
+}
