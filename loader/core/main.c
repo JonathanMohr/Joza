@@ -1,6 +1,8 @@
 #include <print.h>
 #include <base.h>
 
+#include <memory.h>
+
 #include <device.h>
 #include <partition.h>
 #include <filesystem.h>
@@ -10,6 +12,13 @@ void main(void)
     Clear();
 
     PutString("Hello World from the Joza-Loader\r\n");
+
+    MemoryMap* memoryMap = MemoryMap_Get();
+    if (!memoryMap)
+    {
+        PutString("Could not get memory map!\r\n");
+        goto end;
+    }
 
     if (!Disk_Initialize())
     {

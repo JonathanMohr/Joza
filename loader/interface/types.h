@@ -22,6 +22,7 @@ typedef unsigned long long uint64_t;
 #define SIZE_MAX 0xFFFFFFFFFFFFFFFF
 typedef unsigned long size_t;
 
+#define UINTPTR_MAX 0xFFFFFFFFFFFFFFFF
 typedef unsigned long uintptr_t;
 typedef unsigned long uphysptr_t;
 
