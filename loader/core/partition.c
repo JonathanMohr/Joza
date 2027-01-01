@@ -1,7 +1,7 @@
 #include <partition.h>
 
 #include <bytes.h>
-#include <memory.h>
+#include <alloc.h>
 
 
 /*

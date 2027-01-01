@@ -3,7 +3,7 @@
 #include <transform.h>
 
 #include <base.h>
-#include <memory.h>
+#include <alloc.h>
 
 
 #define DISK_SECTORSIZE_MAX ((Disk_SectorSize)-1)

@@ -2,7 +2,7 @@
 
 #include <charsets/unicode.h>
 #include <bytes.h>
-#include <memory.h>
+#include <alloc.h>
 
 bool FAT_Dir_GetEntryCount(Filesystem* fs, File* dir, File_Size* entryCountOut)
 {

@@ -1,7 +1,9 @@
-#ifndef LOADER_MEMORY_H
-#define LOADER_MEMORY_H
+#ifndef LOADER_ALLOC_H
+#define LOADER_ALLOC_H
+
 
 #include <types.h>
+
 
 #ifdef __cplusplus
 extern "C" {

@@ -5,7 +5,7 @@
 #include <bytes.h>
 #include <keyword.h>
 #include <transform.h>
-#include <memory.h>
+#include <alloc.h>
 
 struct Filesystem_Operations FAT_Operations = {
     FAT_Close,

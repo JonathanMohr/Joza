@@ -23,6 +23,7 @@ typedef unsigned long long uint64_t;
 typedef unsigned long size_t;
 
 typedef unsigned long uintptr_t;
+typedef unsigned long uphysptr_t;
 
 
 #ifdef __cplusplus
