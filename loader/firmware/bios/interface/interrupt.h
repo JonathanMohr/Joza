@@ -29,6 +29,9 @@ typedef struct
 
 void BIOS_Interrupt(uint8_t number, Registers* registers);
 
+extern uint8_t real_mode_buffer_big[4608];
+extern uint8_t real_mode_buffer[1024];
+
 
 #ifdef __cplusplus
 }

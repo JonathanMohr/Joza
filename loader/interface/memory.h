@@ -2,7 +2,6 @@
 #define LOADER_MEMORY_H
 
 
-#include <bool.h>
 #include <types.h>
 
 
@@ -23,16 +22,17 @@ typedef uint32_t MemoryMap_Type;
 #define MEMORYMAP_KERNEL           ((MemoryMap_Type)6)
 #define MEMORYMAP_KERNEL_STACK     ((MemoryMap_Type)7)
 
-typedef struct
+typedef struct MemoryMap_Entry
 {
+    struct MemoryMap_Entry* next;
     uphysptr_t start;
-    uphysptr_t size;
+    uphysptr_t end;
     MemoryMap_Type type;
 } MemoryMap_Entry;
 
 typedef struct
 {
-    MemoryMap_Entry* entries;
+    MemoryMap_Entry* firstEntry;
     size_t entryCount;
 } MemoryMap;
 

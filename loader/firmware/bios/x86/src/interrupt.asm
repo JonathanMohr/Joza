@@ -178,15 +178,14 @@ saved_idt_descriptor:
     dd 0
 
 
-section .realmode.buffer alloc write align=4096
-
+section .realmode.buffer alloc write align=1024
 
 ;
-; extern uint8_t real_mode_buffer_big[4096];
+; extern uint8_t real_mode_buffer_big[8192];
 ;
 global real_mode_buffer_big
 real_mode_buffer_big:
-    times 4096 db 0
+    times 8192 db 0
 
 ;
 ; extern uint8_t real_mode_buffer[1024];

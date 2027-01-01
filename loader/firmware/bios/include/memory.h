@@ -2,7 +2,6 @@
 #define LOADER_MEMORY_H
 
 
-#include <bool.h>
 #include <types.h>
 
 
@@ -11,20 +10,29 @@ extern "C" {
 #endif
 
 
-typedef uint32_t MemoryMap_Type;
-#define MEMORYMAP_FREE ((MemoryMap_Type)0)
-// TODO: ...
+typedef uint32_t MemoryRegion_Type;
 
-typedef struct
+#define MEMORYMAP_USABLE           ((MemoryRegion_Type)0)
+#define MEMORYMAP_ACPI_RECLAIMABLE ((MemoryRegion_Type)1)
+#define MEMORYMAP_ACPI_NVS         ((MemoryRegion_Type)2)
+#define MEMORYMAP_FIRMWARE_RUNTIME ((MemoryRegion_Type)3)
+#define MEMORYMAP_PERSISTENT       ((MemoryRegion_Type)4)
+
+#define MEMORYMAP_BOOTLOADER       ((MemoryRegion_Type)5)
+#define MEMORYMAP_KERNEL           ((MemoryRegion_Type)6)
+#define MEMORYMAP_KERNEL_STACK     ((MemoryRegion_Type)7)
+
+typedef struct MemoryRegion
 {
+    struct MemoryRegion* next;
     uphysptr_t start;
-    uphysptr_t size;
-    MemoryMap_Type type;
-} MemoryMap_Entry;
+    uphysptr_t end;
+    MemoryRegion_Type type;
+} MemoryRegion;
 
 typedef struct
 {
-    MemoryMap_Entry* entries;
+    MemoryRegion* firstEntry;
     size_t entryCount;
 } MemoryMap;
 

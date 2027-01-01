@@ -1,6 +1,7 @@
 #include <memory.h>
 
 #include <interrupt.h>
+#include <stack.h>
 
 #include <bytes.h>
 #include <keyword.h>
@@ -27,10 +28,27 @@ extern char __end[];
 #define E820_TYPE_RESERVED         2
 #define E820_TYPE_ACPI_RECLAIMABLE 3
 #define E820_TYPE_ACPI_NVS         4
-#define E820_TYPE_BAD              5
+#define E820_TYPE_UNUSABLE         5
 #define E820_TYPE_DISABLED         6
 #define E820_TYPE_PERSISTENT       7
 #define E820_TYPE_UNACCEPTED       8
+
+#define E820_RANK_UNKNOWN_TYPE 5
+static int E820_Rank(uint32_t type)
+{
+    switch (type)
+    {
+        case E820_TYPE_USABLE:           return 1;
+        case E820_TYPE_ACPI_RECLAIMABLE: return 2;
+        case E820_TYPE_PERSISTENT:       return 3;
+        case E820_TYPE_UNACCEPTED:       return 3;
+        case E820_TYPE_ACPI_NVS:         return 4;
+        default:                         return E820_RANK_UNKNOWN_TYPE;
+        case E820_TYPE_RESERVED:         return 6;
+        case E820_TYPE_DISABLED:         return 7;
+        case E820_TYPE_UNUSABLE:         return 8;
+    }
+}
 
 
 typedef enum
@@ -43,9 +61,7 @@ typedef enum
 
 static E820_Result E820_Query(uint32_t* continuation, uint16_t address)
 {
-    static_assert(sizeof(real_mode_buffer) >= 20, "real_mode_buffer too small (< 20) to query E820 entry");
-
-    memset(real_mode_buffer, 0, 20);
+    memset((void*)(uintptr_t)address, 0, 20);
 
     Registers regs = {0};
     regs.eax = 0x0000E820; // EAX = 0000E820h
@@ -54,6 +70,7 @@ static E820_Result E820_Query(uint32_t* continuation, uint16_t address)
     regs.ecx = 20;
     regs.es = 0;
     regs.edi = address;
+    regs.eflags = BIOS_EFLAGS_CARRY;
     BIOS_Interrupt(0x15, &regs);
 
     if (regs.eflags & BIOS_EFLAGS_CARRY)
@@ -71,20 +88,26 @@ static E820_Result E820_Query(uint32_t* continuation, uint16_t address)
 }
 
 
+#define E820_MAX_ENTRIES ((sizeof(real_mode_buffer_big) - 24) / 36)
+static MemoryRegion memoryRegions[2 * E820_MAX_ENTRIES + 3];
+static MemoryMap memoryMap;
+
 MemoryMap* MemoryMap_Get(void)
 {
-    const size_t maxEntryCount = sizeof(real_mode_buffer_big) / 20;
-    static_assert(sizeof(real_mode_buffer_big) / 20 >= 128, "real_mode_buffer_big too small (< 2560) for at least 128 E820 entries");
+    static_assert(E820_MAX_ENTRIES >= 128, "real_mode_buffer_big too small (< 4632) for at least 128 E820 entries");
+
+    uint64_t* bounds = (void*)real_mode_buffer_big;
+    uint8_t* entries = real_mode_buffer_big + E820_MAX_ENTRIES * 16 + 24;
 
     size_t entryIndex = 0;
     uint32_t continuation = 0;
     while (1)
     {
-        if (entryIndex >= maxEntryCount)
+        if (entryIndex >= E820_MAX_ENTRIES)
             return NULL;
 
         // real_mode_buffer_big is located in the first 64 KiB
-        uintptr_t address = (uintptr_t)real_mode_buffer_big + (uintptr_t)entryIndex * 20;
+        uintptr_t address = (uintptr_t)entries + (uintptr_t)entryIndex * 20;
 
         E820_Result result = E820_Query(&continuation, (uint16_t)address);
         if (result == E820_ERROR)
@@ -98,6 +121,119 @@ MemoryMap* MemoryMap_Get(void)
             break;
     }
 
-    // TODO
-    return NULL;
+    const size_t entryCount = entryIndex;
+    if (entryCount == 0)
+        return NULL;
+
+    size_t boundCount = 0;
+    bounds[boundCount++] = STACK_TOP;
+    bounds[boundCount++] = (uintptr_t)__start;
+    bounds[boundCount++] = (uintptr_t)__end;
+
+    for (size_t i = 0; i < entryCount; i++)
+    {
+        const uint64_t base = Read_Le_u64(entries + i * 20 + E820_BAS);
+        const uint64_t length = Read_Le_u64(entries + i * 20 + E820_LEN);
+        if (length == 0)
+            continue;
+
+        bounds[boundCount++] = base;
+        bounds[boundCount++] = (length > 0xFFFFFFFFFFFFFFFF - base) ? 0xFFFFFFFFFFFFFFFF : (base + length);
+    }
+
+    for (size_t i = 1; i < boundCount; i++)
+    {
+        const uint64_t value = bounds[i];
+        size_t j = i;
+        while (j > 0 && bounds[j - 1] > value)
+        {
+            bounds[j] = bounds[j - 1];
+            j--;
+        }
+        bounds[j] = value;
+    }
+
+    size_t memoryRegionCount = 0;
+    for (size_t i = 0; i + 1 < boundCount; i++)
+    {
+        const uint64_t raw_start = bounds[i];
+        const uint64_t raw_end = bounds[i + 1];
+        if (raw_start == raw_end)
+            continue;
+
+        const uphysptr_t start = (raw_start > UPHYSPTR_MAX) ? UPHYSPTR_MAX : (uphysptr_t)raw_start;
+        const uphysptr_t end = (raw_end > UPHYSPTR_MAX) ? UPHYSPTR_MAX : (uphysptr_t)raw_end;
+
+        if (start == end)
+            continue;
+
+        uint32_t type = 0;
+        int rank = 0;
+        for (size_t j = 0; j < entryCount; j++)
+        {
+            const uint8_t* entry = entries + j * 20;
+            const uint64_t base = Read_Le_u64(entry + E820_BAS);
+            const uint64_t length = Read_Le_u64(entry + E820_LEN);
+            const uint64_t limit = (length > 0xFFFFFFFFFFFFFFFF - base) ? 0xFFFFFFFFFFFFFFFF : (base + length);
+
+            if (base > raw_start || limit < raw_end)
+                continue;
+
+            const uint32_t entryType = Read_Le_u32(entry + E820_TYP);
+            const int entryRank = E820_Rank(entryType);
+            if (entryRank == rank && entryType != type)
+            {
+                type = E820_TYPE_RESERVED;
+                rank = E820_Rank(E820_TYPE_RESERVED);
+            }
+            else if (entryRank > rank)
+            {
+                type = entryType;
+                rank = entryRank;
+            }
+        }
+
+        if (rank == 0)
+            continue;
+
+
+        MemoryRegion_Type regionType;
+        switch (type)
+        {
+            case E820_TYPE_USABLE:           regionType = MEMORYMAP_USABLE;           break;
+            case E820_TYPE_ACPI_RECLAIMABLE: regionType = MEMORYMAP_ACPI_RECLAIMABLE; break;
+            case E820_TYPE_ACPI_NVS:         regionType = MEMORYMAP_ACPI_NVS;         break;
+            case E820_TYPE_PERSISTENT:       regionType = MEMORYMAP_PERSISTENT;       break;
+            case E820_TYPE_RESERVED: case E820_TYPE_UNUSABLE:
+            case E820_TYPE_DISABLED: case E820_TYPE_UNACCEPTED:
+            default:
+                continue;
+        }
+
+        if (regionType == MEMORYMAP_USABLE && ((start >= (uintptr_t)__start && end <= (uintptr_t)__end) || end <= STACK_TOP))
+            regionType = MEMORYMAP_BOOTLOADER;
+
+        if (memoryRegionCount > 0 &&
+            memoryRegions[memoryRegionCount - 1].end == start &&
+            memoryRegions[memoryRegionCount - 1].type == regionType)
+        {
+            memoryRegions[memoryRegionCount - 1].end = end;
+            continue;
+        }
+
+        memoryRegions[memoryRegionCount].next = NULL;
+        memoryRegions[memoryRegionCount].start = start;
+        memoryRegions[memoryRegionCount].end = end;
+        memoryRegions[memoryRegionCount].type = regionType;
+
+        if (memoryRegionCount > 0)
+            memoryRegions[memoryRegionCount - 1].next = &memoryRegions[memoryRegionCount];
+
+        memoryRegionCount++;
+    }
+
+    memoryMap.firstEntry = (memoryRegionCount > 0) ? memoryRegions : NULL;
+    memoryMap.entryCount = memoryRegionCount;
+
+    return &memoryMap;
 }
