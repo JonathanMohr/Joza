@@ -2,6 +2,9 @@
 #define LOADER_MEMORY_H
 
 
+#include <info.h>
+
+#include <bool.h>
 #include <types.h>
 
 
@@ -26,7 +29,7 @@ typedef struct MemoryRegion
 {
     struct MemoryRegion* next;
     uphysptr_t start;
-    uphysptr_t end;
+    uphysptr_t size;
     MemoryRegion_Type type;
 } MemoryRegion;
 
@@ -37,7 +40,10 @@ typedef struct
 } MemoryMap;
 
 
-MemoryMap* MemoryMap_Get(void);
+bool Memory_Initialize(void);
+void* Memory_AllocatePages(size_t count, size_t alignment, MemoryRegion_Type type);
+void Memory_FreePages(void* address, size_t count);
+MemoryMap* Memory_GetMap(void);
 
 
 #ifdef __cplusplus

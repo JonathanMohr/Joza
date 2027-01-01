@@ -2,6 +2,7 @@
 #define LOADER_MEMORY_H
 
 
+#include <bool.h>
 #include <types.h>
 
 
@@ -10,34 +11,40 @@ extern "C" {
 #endif
 
 
-typedef uint32_t MemoryMap_Type;
+#define PAGE_SIZE 4096
 
-#define MEMORYMAP_FREE             ((MemoryMap_Type)0)
-#define MEMORYMAP_ACPI_RECLAIMABLE ((MemoryMap_Type)1)
-#define MEMORYMAP_ACPI_NVS         ((MemoryMap_Type)2)
-#define MEMORYMAP_FIRMWARE_RUNTIME ((MemoryMap_Type)3)
-#define MEMORYMAP_PERSISTENT       ((MemoryMap_Type)4)
 
-#define MEMORYMAP_BOOTLOADER       ((MemoryMap_Type)5)
-#define MEMORYMAP_KERNEL           ((MemoryMap_Type)6)
-#define MEMORYMAP_KERNEL_STACK     ((MemoryMap_Type)7)
+typedef uint32_t MemoryRegion_Type;
 
-typedef struct MemoryMap_Entry
+#define MEMORYMAP_USABLE           ((MemoryRegion_Type)0)
+#define MEMORYMAP_ACPI_RECLAIMABLE ((MemoryRegion_Type)1)
+#define MEMORYMAP_ACPI_NVS         ((MemoryRegion_Type)2)
+#define MEMORYMAP_FIRMWARE_RUNTIME ((MemoryRegion_Type)3)
+#define MEMORYMAP_PERSISTENT       ((MemoryRegion_Type)4)
+
+#define MEMORYMAP_BOOTLOADER       ((MemoryRegion_Type)5)
+#define MEMORYMAP_KERNEL           ((MemoryRegion_Type)6)
+#define MEMORYMAP_KERNEL_STACK     ((MemoryRegion_Type)7)
+
+typedef struct MemoryRegion
 {
-    struct MemoryMap_Entry* next;
+    struct MemoryRegion* next;
     uphysptr_t start;
-    uphysptr_t end;
-    MemoryMap_Type type;
-} MemoryMap_Entry;
+    uphysptr_t size;
+    MemoryRegion_Type type;
+} MemoryRegion;
 
 typedef struct
 {
-    MemoryMap_Entry* firstEntry;
+    MemoryRegion* firstEntry;
     size_t entryCount;
 } MemoryMap;
 
 
-MemoryMap* MemoryMap_Get(void);
+bool Memory_Initialize(void);
+void* Memory_AllocatePages(size_t count, size_t alignment, MemoryRegion_Type type);
+void Memory_FreePages(void* address, size_t count);
+MemoryMap* Memory_GetMap(void);
 
 
 #ifdef __cplusplus

@@ -13,10 +13,9 @@ void main(void)
 
     PutString("Hello World from the Joza-Loader\r\n");
 
-    MemoryMap* memoryMap = MemoryMap_Get();
-    if (!memoryMap)
+    if (!Memory_Initialize())
     {
-        PutString("Could not get memory map!\r\n");
+        PutString("Could not initialize memory\r\n");
         goto end;
     }
 

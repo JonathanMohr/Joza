@@ -214,16 +214,16 @@ MemoryMap* MemoryMap_Get(void)
             regionType = MEMORYMAP_BOOTLOADER;
 
         if (memoryRegionCount > 0 &&
-            memoryRegions[memoryRegionCount - 1].end == start &&
+            memoryRegions[memoryRegionCount - 1].start + memoryRegions[memoryRegionCount - 1].size == start &&
             memoryRegions[memoryRegionCount - 1].type == regionType)
         {
-            memoryRegions[memoryRegionCount - 1].end = end;
+            memoryRegions[memoryRegionCount - 1].size += end - start;
             continue;
         }
 
         memoryRegions[memoryRegionCount].next = NULL;
         memoryRegions[memoryRegionCount].start = start;
-        memoryRegions[memoryRegionCount].end = end;
+        memoryRegions[memoryRegionCount].size = end - start;
         memoryRegions[memoryRegionCount].type = regionType;
 
         if (memoryRegionCount > 0)
@@ -236,4 +236,90 @@ MemoryMap* MemoryMap_Get(void)
     memoryMap.entryCount = memoryRegionCount;
 
     return &memoryMap;
+}
+
+
+typedef struct
+{
+    uphysptr_t next; // 0 = end
+    uphysptr_t count;
+} Memory_Physical_FreeRegion;
+
+static uphysptr_t firstFreeRegion;
+
+
+static_assert(PAGE_SIZE >= sizeof(Memory_Physical_FreeRegion), "PAGE_SIZE too small (< sizeof Memory_Physical_FreeRegion)");
+
+static bool Memory_Physical_Initialize(MemoryMap* map)
+{
+    // TODO: Check if paging is already activated
+
+    uphysptr_t previous = 0;
+    for (MemoryRegion* region = map->firstEntry; region; region = region->next)
+    {
+        if (region->type != MEMORYMAP_USABLE || region->start > UPHYSPTR_MAX - (PAGE_SIZE - 1))
+            continue;
+
+        uphysptr_t start = ((region->start + PAGE_SIZE - 1) / PAGE_SIZE) * PAGE_SIZE;
+        if (start == 0)
+            start = PAGE_SIZE;
+
+        const uphysptr_t offset = start - region->start;
+        if (region->size < offset)
+            continue;
+
+        const uphysptr_t count = (region->size - offset) / PAGE_SIZE;
+
+        if (count == 0)
+            continue;
+
+        Memory_Physical_FreeRegion freeRegion = {
+            0,
+            count
+        };
+        memcpy((void*)(uintptr_t)start, &freeRegion, sizeof(Memory_Physical_FreeRegion));
+
+        if (previous)
+        {
+            memcpy(&freeRegion, (void*)(uintptr_t)previous, sizeof(Memory_Physical_FreeRegion));
+            freeRegion.next = start;
+            memcpy((void*)(uintptr_t)previous, &freeRegion, sizeof(Memory_Physical_FreeRegion));
+        }
+        else
+            firstFreeRegion = start;
+
+        previous = start;
+    }
+
+    return previous ? true : false;
+}
+
+
+bool Memory_Initialize(void)
+{
+    // TODO
+    (void)Memory_Physical_Initialize;
+    return false;
+}
+
+void* Memory_AllocatePages(size_t count, size_t alignment, MemoryRegion_Type type)
+{
+    // TODO
+    (void)count;
+    (void)alignment;
+    (void)type;
+    return NULL;
+}
+
+void Memory_FreePages(void* address, size_t count)
+{
+    // TODO
+    (void)address;
+    (void)count;
+}
+
+MemoryMap* Memory_GetMap(void)
+{
+    // TODO
+    return NULL;
 }
