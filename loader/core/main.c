@@ -1,3 +1,4 @@
+#include "elf.h"
 #include "paging.h"
 #include <print.h>
 #include <base.h>
@@ -116,18 +117,18 @@ void main(void)
     }
 
 
-    char buffer[128];
-    File_Size read = filesystem.operations->file_read(&filesystem, &kernel, buffer, 128);
-    size_t toPrint = (read < sizeof(buffer)) ? (size_t)read : sizeof(buffer);
-    PutString("/sys/kernel.sys:\r\n");
-    for (size_t i = 0; i < toPrint; i++)
+    uvirtptr_t entryPoint;
+    if (!ELF_LoadKernel(addressSpace, &filesystem, &kernel, &entryPoint))
     {
-        char c = buffer[i];
-        if (c == '\n')
-            PutString("\r\n");
-        else
-            PutChar(c);
+        PutString("Could not load kernel ELF!\r\n");
+        filesystem.operations->closeFile(&filesystem, &kernel);
+        filesystem.operations->close(&filesystem);
+        partitionDevice.operations->close(&partitionDevice);
+        partitionTable.free(&partitionTable);
+        disk.operations->close(&disk);
+        goto end;
     }
+
 
     filesystem.operations->closeFile(&filesystem, &kernel);
 
