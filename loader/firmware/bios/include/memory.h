@@ -41,8 +41,8 @@ typedef struct
 
 
 bool Memory_Initialize(void);
-void* Memory_AllocatePages(size_t count, size_t alignment, MemoryRegion_Type type);
-void Memory_FreePages(void* address, size_t count);
+uphysptr_t Memory_AllocatePages(size_t count, size_t alignment, MemoryRegion_Type type);
+void Memory_FreePages(uphysptr_t address, size_t count);
 MemoryMap* Memory_GetMap(void);
 
 

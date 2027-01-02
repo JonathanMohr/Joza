@@ -92,7 +92,7 @@ static E820_Result E820_Query(uint32_t* continuation, uint16_t address)
 static MemoryRegion memoryRegions[2 * E820_MAX_ENTRIES + 3];
 static MemoryMap memoryMap;
 
-MemoryMap* MemoryMap_Get(void)
+static MemoryMap* E820_GetMap(void)
 {
     static_assert(E820_MAX_ENTRIES >= 128, "real_mode_buffer_big too small (< 4632) for at least 128 E820 entries");
 
@@ -295,31 +295,282 @@ static bool Memory_Physical_Initialize(MemoryMap* map)
 }
 
 
+static MemoryMap* map;
 bool Memory_Initialize(void)
 {
-    // TODO
-    (void)Memory_Physical_Initialize;
+    map = E820_GetMap();
+    if (!map)
+        return false;
+    return Memory_Physical_Initialize(map);
+}
+
+
+static MemoryRegion* spareNodes;
+static size_t spareNodeCount;
+
+static_assert(PAGE_SIZE / sizeof(MemoryRegion) >= 2, "PAGE_SIZE too small (< 2 * sizeof MemoryRegion) for Map_SetType");
+static bool Map_SetType(uphysptr_t address, uphysptr_t size, MemoryRegion_Type type)
+{
+    for (MemoryRegion* region = map->firstEntry; region; region = region->next)
+    {
+        if (region->type == type || address < region->start)
+            continue;
+
+        const uphysptr_t before = address - region->start;
+        if (before >= region->size || size > region->size - before)
+            continue;
+
+        const uphysptr_t after = region->size - before - size;
+        const size_t needed = (before != 0) + (after != 0);
+
+        if (spareNodeCount < needed)
+        {
+            spareNodes = (void*)(uintptr_t)Memory_AllocatePages(1, PAGE_SIZE, MEMORYMAP_BOOTLOADER);
+            if (!spareNodes)
+            {
+                spareNodeCount = 0;
+                return false;
+            }
+            spareNodeCount = PAGE_SIZE / sizeof(MemoryRegion);
+        }
+
+        if (after)
+        {
+            MemoryRegion* node = spareNodes++;
+            spareNodeCount--;
+            *node = (MemoryRegion){region->next, address + size, after, region->type};
+            region->next = node;
+            map->entryCount++;
+        }
+
+        if (before)
+        {
+            MemoryRegion* node = spareNodes++;
+            spareNodeCount--;
+            *node = (MemoryRegion){region->next, address, size, type};
+            region->size = before;
+            region->next = node;
+            map->entryCount++;
+        }
+        else
+        {
+            region->size = size;
+            region->type = type;
+        }
+
+        return true;
+    }
+
     return false;
 }
 
-void* Memory_AllocatePages(size_t count, size_t alignment, MemoryRegion_Type type)
+static void Map_Merge(MemoryRegion_Type type)
 {
-    // TODO
-    (void)count;
-    (void)alignment;
-    (void)type;
-    return NULL;
+    MemoryRegion* region = map->firstEntry;
+    while (region && region->next)
+    {
+        MemoryRegion* next = region->next;
+        if (region->type == type && next->type == type && region->start + region->size == next->start)
+        {
+            region->size += next->size;
+            region->next = next->next;
+            map->entryCount--;
+        }
+        else
+            region = next;
+    }
 }
 
-void Memory_FreePages(void* address, size_t count)
+
+static inline Memory_Physical_FreeRegion Region_Read(uphysptr_t address)
 {
-    // TODO
-    (void)address;
-    (void)count;
+    Memory_Physical_FreeRegion region;
+    memcpy(&region, (void*)(uintptr_t)address, sizeof(Memory_Physical_FreeRegion));
+    return region;
+}
+
+static void Region_Write(uphysptr_t address, Memory_Physical_FreeRegion region)
+{
+    memcpy((void*)(uintptr_t)address, &region, sizeof(Memory_Physical_FreeRegion));
+}
+
+uphysptr_t Memory_AllocatePages(size_t count, size_t alignment, MemoryRegion_Type type)
+{
+    if (count == 0)
+        return 0;
+    if (alignment < PAGE_SIZE)
+        alignment = PAGE_SIZE;
+    if (alignment % PAGE_SIZE != 0)
+        return 0;
+
+    uphysptr_t address = 0;
+    uphysptr_t region = 0;
+    uphysptr_t previous = 0;
+    uphysptr_t last = 0;
+
+    uphysptr_t current = firstFreeRegion;
+    while (current)
+    {
+        const Memory_Physical_FreeRegion header = Region_Read(current);
+
+        if (header.count >= count)
+        {
+            const uphysptr_t atEnd = current + (header.count - count) * PAGE_SIZE;
+            const uphysptr_t offset = (alignment - current % alignment) % alignment;
+            const bool fitsEnd = atEnd % alignment == 0;
+            const bool fitsFront = offset == 0;
+
+            if (fitsEnd || fitsFront)
+            {
+                address = fitsEnd ? atEnd : current;
+                region = current;
+                previous = last;
+                break;
+            }
+
+            if (!address && offset / PAGE_SIZE <= header.count - count)
+            {
+                address = current + offset;
+                region = current;
+                previous = last;
+            }
+        }
+
+        last = current;
+        current = header.next;
+    }
+
+    if (!address)
+        return 0;
+
+    const Memory_Physical_FreeRegion header = Region_Read(region);
+    const uphysptr_t before = (address - region) / PAGE_SIZE;
+    const uphysptr_t after = header.count - before - count;
+    uphysptr_t next = header.next;
+
+    if (after)
+    {
+        const uphysptr_t tail = address + count * PAGE_SIZE;
+        Region_Write(tail, (Memory_Physical_FreeRegion){next, after});
+        next = tail;
+    }
+    if (before)
+    {
+        Region_Write(region, (Memory_Physical_FreeRegion){next, before});
+        next = region;
+    }
+
+    if (previous)
+    {
+        Memory_Physical_FreeRegion previousHeader = Region_Read(previous);
+        previousHeader.next = next;
+        Region_Write(previous, previousHeader);
+    }
+    else
+        firstFreeRegion = next;
+
+    if (type != MEMORYMAP_BOOTLOADER && !Map_SetType(address, count * PAGE_SIZE, type))
+    {
+        Memory_FreePages(address, count);
+        return 0;
+    }
+
+    return address;
+}
+
+void Memory_FreePages(uphysptr_t address, size_t count)
+{
+    if (!address || count == 0)
+        return;
+
+    if (Map_SetType(address, count * PAGE_SIZE, MEMORYMAP_USABLE))
+        Map_Merge(MEMORYMAP_USABLE);
+
+    uphysptr_t previous = 0;
+    uphysptr_t next = firstFreeRegion;
+    while (next && next < address)
+    {
+        previous = next;
+        next = Region_Read(next).next;
+    }
+
+    Memory_Physical_FreeRegion header = {next, count};
+    if (next && address + count * PAGE_SIZE == next)
+    {
+        const Memory_Physical_FreeRegion successor = Region_Read(next);
+        header.next = successor.next;
+        header.count += successor.count;
+    }
+
+    if (!previous)
+    {
+        Region_Write(address, header);
+        firstFreeRegion = address;
+        return;
+    }
+
+    Memory_Physical_FreeRegion previousHeader = Region_Read(previous);
+    if (previous + previousHeader.count * PAGE_SIZE == address)
+    {
+        previousHeader.count += header.count;
+        previousHeader.next = header.next;
+    }
+    else
+    {
+        Region_Write(address, header);
+        previousHeader.next = address;
+    }
+
+    Region_Write(previous, previousHeader);
 }
 
 MemoryMap* Memory_GetMap(void)
 {
-    // TODO
-    return NULL;
+    size_t freeCount = 0;
+    for (uphysptr_t current = firstFreeRegion; current; current = Region_Read(current).next)
+        freeCount++;
+
+    const size_t needed = 2 * freeCount;
+    if (spareNodeCount < needed)
+    {
+        const size_t pages = (needed * sizeof(MemoryRegion) + PAGE_SIZE - 1) / PAGE_SIZE;
+        spareNodes = (void*)(uintptr_t)Memory_AllocatePages(pages, PAGE_SIZE, MEMORYMAP_BOOTLOADER);
+        if (!spareNodes)
+        {
+            spareNodeCount = 0;
+            return NULL;
+        }
+        spareNodeCount = pages * PAGE_SIZE / sizeof(MemoryRegion);
+    }
+
+    uphysptr_t current = firstFreeRegion;
+    MemoryRegion* region = map->firstEntry;
+    while (region)
+    {
+        MemoryRegion* next = region->next;
+
+        if (region->type == MEMORYMAP_USABLE)
+        {
+            uphysptr_t position = region->start;
+            const uphysptr_t end = region->start + region->size;
+
+            while (current && current < end)
+            {
+                const Memory_Physical_FreeRegion header = Region_Read(current);
+                if (current > position)
+                    Map_SetType(position, current - position, MEMORYMAP_BOOTLOADER);
+
+                position = current + header.count * PAGE_SIZE;
+                current = header.next;
+            }
+
+            if (position < end)
+                Map_SetType(position, end - position, MEMORYMAP_BOOTLOADER);
+        }
+
+        region = next;
+    }
+
+    Map_Merge(MEMORYMAP_BOOTLOADER);
+    return map;
 }

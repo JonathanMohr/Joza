@@ -1,6 +1,7 @@
 #include <print.h>
 #include <base.h>
 
+#include <firmware.h>
 #include <memory.h>
 
 #include <device.h>
@@ -10,14 +11,15 @@
 void main(void)
 {
     Clear();
-
     PutString("Hello World from the Joza-Loader\r\n");
+
 
     if (!Memory_Initialize())
     {
         PutString("Could not initialize memory\r\n");
         goto end;
     }
+
 
     if (!Disk_Initialize())
     {
@@ -32,6 +34,7 @@ void main(void)
         Disk_Close(&BootDisk);
         goto end;
     }
+
 
     Partition_Table partitionTable = {0};
     if (!Partition_Table_Read(&partitionTable, &disk))
@@ -72,12 +75,20 @@ void main(void)
         goto end;
     }
 
+
     File kernel;
     if (!Filesystem_GetEntry(&filesystem, "/sys/kernel.sys", NULL, &kernel))
     {
         PutString("Could not find kernel file!\r\n");
-        goto fs_end;
+        filesystem.operations->close(&filesystem);
+        partitionDevice.operations->close(&partitionDevice);
+        partitionTable.free(&partitionTable);
+        disk.operations->close(&disk);
+        goto end;
     }
+
+
+    // TODO: Actually read ELF stuff for kernel and reserve memory
 
     char buffer[128];
     File_Size read = filesystem.operations->file_read(&filesystem, &kernel, buffer, 128);
@@ -94,11 +105,29 @@ void main(void)
 
     filesystem.operations->closeFile(&filesystem, &kernel);
 
-fs_end:
+
     filesystem.operations->close(&filesystem);
     partitionDevice.operations->close(&partitionDevice);
     partitionTable.free(&partitionTable);
     disk.operations->close(&disk);
+
+
+    if (!Firmware_Exit())
+    {
+        PutString("Could not exit firmware!\r\n");
+        goto end;
+    }
+
+    MemoryMap* map = Memory_GetMap();
+    if (!map)
+    {
+        // TODO: Print something?
+        goto end;
+    }
+
+
+    // TODO: Load kernel
+
 
 end:
     // TODO: Restart
