@@ -479,14 +479,25 @@ def main() -> bool:
 
 
         # Loader
-        loader = build_loader(logger, build_context, build_mode, toolchain.Copy(), firmwares, project_root / "loader", kernel_boot_dir, build_dir / "loader")
+        loader = build_loader(logger, build_context, build_mode, toolchain, firmwares, project_root / "loader", kernel_boot_dir, build_dir / "loader")
 
+
+        # Kernel
+        kernel_build_dir = build_dir / "kernel"
+        kernel_toolchain = toolchain.Copy()
+
+        kernel_objects = Build_Sources_To_Objects(logger, kernel_toolchain, build_mode, kernel_dir / "test", kernel_build_dir, True)
+        kernel, _kernel_map = kernel_toolchain.Link_Kernel(build_mode, kernel_objects, [], kernel_dir / "test" / "linker.ld", "kernel", kernel_build_dir)
 
 
         # Dist
         if dist_dir.exists():
             shutil.rmtree(str(dist_dir))
         dist_dir.mkdir(parents=True, exist_ok=True)
+
+        ## Kernel
+        dist_kernel = dist_dir / "kernel.sys"
+        shutil.copyfile(str(kernel), str(dist_kernel))
 
         ## Loader
         dist_loader = dist_dir / "loader"
@@ -513,7 +524,7 @@ def main() -> bool:
         # Case
         if case_name is not None:
             image_case = getCase(cases_dir, case_name)
-            images = createImage(logger, image_case, loader, project_root / "README.md", build_dir / "cases", build_dir / "images")
+            images = createImage(logger, image_case, loader, kernel, build_dir / "cases", build_dir / "images")
 
             # Run
             if run_mode != RunMode.NONE:
