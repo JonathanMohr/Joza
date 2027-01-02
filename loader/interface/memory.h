@@ -12,6 +12,7 @@ extern "C" {
 
 
 #define PAGE_SIZE 4096
+#define MEMORY_HIGHER 0xC0000000
 
 
 typedef uint32_t MemoryRegion_Type;
@@ -44,7 +45,16 @@ typedef struct
 bool Memory_Initialize(void);
 uphysptr_t Memory_AllocatePages(size_t count, size_t alignment, MemoryRegion_Type type);
 void Memory_FreePages(uphysptr_t address, size_t count);
+
+uphysptr_t Memory_GetAddressLimit(void);
 MemoryMap* Memory_GetMap(void); // Only called after Firmware_Exit
+
+
+#define MEMORY_PAGING_WRITABLE   1
+#define MEMORY_PAGING_EXECUTABLE 2
+
+uphysptr_t Memory_Paging_CreateAddressSpace(void);
+bool Memory_Paging_Map(uphysptr_t addressSpace, uphysptr_t physical, uvirtptr_t virtualAddress, uvirtptr_t pageCount, uint8_t flags);
 
 
 #ifdef __cplusplus

@@ -1,3 +1,4 @@
+#include "types.h"
 #include <memory.h>
 
 #include <interrupt.h>
@@ -413,9 +414,17 @@ uphysptr_t Memory_AllocatePages(size_t count, size_t alignment, MemoryRegion_Typ
     {
         const Memory_Physical_FreeRegion header = Region_Read(current);
 
-        if (header.count >= count)
+        uphysptr_t usable = 0;
+        if (current < MEMORY_HIGHER)
         {
-            const uphysptr_t atEnd = current + (header.count - count) * PAGE_SIZE;
+            usable = (MEMORY_HIGHER - current) / PAGE_SIZE;
+            if (usable > header.count)
+                usable = header.count;
+        }
+
+        if (usable >= count)
+        {
+            const uphysptr_t atEnd = current + (usable - count) * PAGE_SIZE;
             const uphysptr_t offset = (alignment - current % alignment) % alignment;
             const bool fitsEnd = atEnd % alignment == 0;
             const bool fitsFront = offset == 0;
@@ -428,7 +437,7 @@ uphysptr_t Memory_AllocatePages(size_t count, size_t alignment, MemoryRegion_Typ
                 break;
             }
 
-            if (!address && offset / PAGE_SIZE <= header.count - count)
+            if (!address && offset / PAGE_SIZE <= usable - count)
             {
                 address = current + offset;
                 region = current;
@@ -522,6 +531,23 @@ void Memory_FreePages(uphysptr_t address, size_t count)
     }
 
     Region_Write(previous, previousHeader);
+}
+
+
+uphysptr_t Memory_GetAddressLimit(void)
+{
+    uphysptr_t limit = 0;
+    for (MemoryRegion* region = map->firstEntry; region; region = region->next)
+    {
+        const uphysptr_t end = region->start + region->size;
+        if (end > limit)
+            limit = end;
+    }
+
+    if (limit >= MEMORY_HIGHER)
+        return MEMORY_HIGHER;
+
+    return ((limit + PAGE_SIZE - 1) / PAGE_SIZE) * PAGE_SIZE;
 }
 
 MemoryMap* Memory_GetMap(void)

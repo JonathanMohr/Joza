@@ -1,3 +1,4 @@
+#include "paging.h"
 #include <print.h>
 #include <base.h>
 
@@ -89,6 +90,31 @@ void main(void)
 
 
     // TODO: Actually read ELF stuff for kernel and reserve memory
+
+
+    uphysptr_t addressSpace = Memory_Paging_CreateAddressSpace();
+    if (!addressSpace)
+    {
+        PutString("Could not create address space for kernel!\r\n");
+        filesystem.operations->closeFile(&filesystem, &kernel);
+        filesystem.operations->close(&filesystem);
+        partitionDevice.operations->close(&partitionDevice);
+        partitionTable.free(&partitionTable);
+        disk.operations->close(&disk);
+        goto end;
+    }
+
+    if (!Memory_Paging_Map(addressSpace, 0, 0, Memory_GetAddressLimit() / PAGE_SIZE, MEMORY_PAGING_WRITABLE | MEMORY_PAGING_EXECUTABLE))
+    {
+        PutString("Could not map identity!\r\n");
+        filesystem.operations->closeFile(&filesystem, &kernel);
+        filesystem.operations->close(&filesystem);
+        partitionDevice.operations->close(&partitionDevice);
+        partitionTable.free(&partitionTable);
+        disk.operations->close(&disk);
+        goto end;
+    }
+
 
     char buffer[128];
     File_Size read = filesystem.operations->file_read(&filesystem, &kernel, buffer, 128);
